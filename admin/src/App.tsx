@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import adminApi from './api';
+import adminApi, { signOut, type ApiResponse } from './api';
+import { unitLabels, units, type MeasurementUnit } from './catalog';
+import Dashboard from './Dashboard';
 
-type Category = { _id: string; name: string; slug: string; isActive: boolean };
+type Category = { _id: string; name: string; slug: string; isActive: boolean; allowedUnits?: MeasurementUnit[]; imageUrl?: string };
 type Product = {
   _id: string;
   name: string;
   sku: string;
   price: number;
+  unit?: MeasurementUnit;
+  minimumQuantity?: number;
+  orderIncrement?: number;
+  description?: string;
+  slug: string;
   status: string;
-  category?: { name: string } | null;
-  stock?: { quantity?: number };
+  category?: { _id: string; name: string } | null;
+  stock?: { quantity?: number; lowStockThreshold?: number; trackInventory?: boolean; allowBackorder?: boolean };
+  images?: { _id?: string; url: string; alt?: string; isPrimary?: boolean; sortOrder?: number }[];
 };
 type Customer = { _id: string; firstName: string; lastName: string; email: string; role: string; status: string };
 type Order = {
@@ -31,6 +39,7 @@ type OrderStats = {
 };
 
 const navigation = [
+  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard', description: 'View inventory and sales at a glance.' },
   { path: '/products', label: 'Products', icon: 'products', description: 'Manage your catalog and inventory.' },
   { path: '/categories', label: 'Categories', icon: 'categories', description: 'Organize your products for easy browsing.' },
   { path: '/users', label: 'Customers', icon: 'users', description: 'View customer accounts and access.' },
@@ -39,6 +48,7 @@ const navigation = [
 
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
+    dashboard: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="4" rx="1.5" /><rect x="14" y="11" width="7" height="10" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /></>,
     products: <><path d="M4 7 12 3l8 4-8 4-8-4Z" /><path d="M4 7v10l8 4 8-4V7M12 11v10" /></>,
     categories: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
     users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1" /></>,
@@ -55,8 +65,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
-const loadProducts = () => adminApi.getProducts({ page: 1, limit: 20 });
-const loadCategories = () => adminApi.getCategories({ page: 1, limit: 20 });
+const loadProductPage = (page: number) => adminApi.getProductsPage(page);
+const loadCategoryPage = (page: number) => adminApi.getCategoriesPage(page);
+const loadAllCategories = () => adminApi.getAllCategories();
 const loadUsers = () => adminApi.getUsers({ page: 1, limit: 20 });
 const loadOrders = () => adminApi.getOrders({ page: 1, limit: 20 });
 
@@ -81,6 +92,41 @@ function useList<T>(loader: () => Promise<unknown>) {
 
   useEffect(() => { void reload(); }, [reload]);
   return { items, loading, error, reload };
+}
+
+function usePageList<T>(loader: (page: number) => Promise<ApiResponse>) {
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<T[]>([]);
+  const [pages, setPages] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const request = useRef(0);
+  const reload = useCallback(async () => {
+    const current = ++request.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await loader(page);
+      if (!Array.isArray(result.data) || !result.pagination || !Number.isInteger(result.pagination.pages)
+        || !Number.isInteger(result.pagination.total)) throw new Error('The server returned an unexpected response.');
+      if (request.current === current) {
+        setItems(result.data);
+        setPages(result.pagination.pages);
+        setTotal(result.pagination.total);
+      }
+    } catch (cause) {
+      if (request.current === current) setError(errorMessage(cause));
+    } finally {
+      if (request.current === current) setLoading(false);
+    }
+  }, [loader, page]);
+  useEffect(() => { void reload(); return () => { request.current += 1; }; }, [reload]);
+  return { items, loading, error, reload, page, pages, total, setPage };
+}
+
+function ListPagination({ page, pages, total, count, loading, onPage }: { page: number; pages: number; total: number; count: number; loading: boolean; onPage: (page: number) => void }) {
+  return <div className="dashboard-pagination"><span>Showing {count} of {total} · Page {page} of {Math.max(pages, 1)}</span><div><button className="button button-secondary" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>Previous</button><button className="button button-secondary" type="button" disabled={loading || page >= pages} onClick={() => onPage(page + 1)}>Next</button></div></div>;
 }
 
 function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
@@ -119,23 +165,41 @@ function Status({ value }: { value?: string }) {
   return <span className={`status status-${label.toLowerCase()}`}><span />{label.replace(/[-_]/g, ' ')}</span>;
 }
 
-function ProductForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
-  const categories = useList<Category>(loadCategories);
-  const [form, setForm] = useState({ name: '', slug: '', sku: '', description: '', price: '', quantity: '0', category: '' });
+function ProductForm({ product, onClose, onSaved }: { product?: Product; onClose: () => void; onSaved: () => Promise<void> }) {
+  const categories = useList<Category>(loadAllCategories);
+  const [form, setForm] = useState({
+    name: product?.name ?? '', slug: product?.slug ?? '', sku: product?.sku ?? '', description: product?.description ?? '',
+    price: product ? String(product.price) : '', quantity: String(product?.stock?.quantity ?? 0),
+    lowStockThreshold: String(product?.stock?.lowStockThreshold ?? 10), category: product?.category?._id ?? '',
+    unit: product?.unit ?? 'piece' as MeasurementUnit, minimumQuantity: String(product?.minimumQuantity ?? 1),
+    orderIncrement: String(product?.orderIncrement ?? 1), imageUrl: product?.images?.[0]?.url ?? '',
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedCategory = categories.items.find(category => category._id === form.category);
+  const allowedUnits = selectedCategory ? (selectedCategory.allowedUnits?.length ? selectedCategory.allowedUnits : ['piece' as const]) : units;
+  const quantityStep = form.unit === 'piece' ? '1' : '0.001';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      await adminApi.createProduct({
+      const otherImages = product?.images?.slice(1) ?? [];
+      const images = form.imageUrl.trim()
+        ? [{ ...product?.images?.[0], url: form.imageUrl.trim(), isPrimary: true }, ...otherImages]
+        : otherImages;
+      const data = {
         name: form.name.trim(), slug: form.slug.trim(), sku: form.sku.trim(),
         description: form.description.trim(), price: Number(form.price),
-        stock: { quantity: Number(form.quantity) },
-        ...(form.category ? { category: form.category } : {}),
-      });
+        unit: form.unit, minimumQuantity: Number(form.minimumQuantity), orderIncrement: Number(form.orderIncrement),
+        stock: { quantity: Number(form.quantity), lowStockThreshold: Number(form.lowStockThreshold),
+          trackInventory: product?.stock?.trackInventory ?? true, allowBackorder: product?.stock?.allowBackorder ?? false },
+        images,
+        category: form.category || null,
+      };
+      if (product) await adminApi.updateProduct(product._id, data);
+      else await adminApi.createProduct(data);
       onClose();
       await onSaved();
     } catch (err) {
@@ -147,25 +211,36 @@ function ProductForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
 
   return (
     <form className="form-panel" onSubmit={submit}>
-      <div className="form-heading"><div><h3>Add a product</h3><p>Fill in the basics to create a catalog item.</p></div><button type="button" className="icon-button" aria-label="Close product form" onClick={onClose} disabled={saving}><Icon name="close" /></button></div>
+      <div className="form-heading"><div><h3>{product ? 'Edit product' : 'Add a product'}</h3><p>Set the unit, ordering rules, stock, and image for this item.</p></div><button type="button" className="icon-button" aria-label="Close product form" onClick={onClose} disabled={saving}><Icon name="close" /></button></div>
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="form-grid">
         <label>Product name<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. Everyday tote" /></label>
         <label>Slug<input required value={form.slug} onChange={e => setForm({ ...form, slug: e.target.value })} placeholder="everyday-tote" /></label>
         <label>SKU<input required value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value })} placeholder="e.g. TOTE-001" /></label>
-        <label>Category <span className="optional">Optional</span><select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}><option value="">No category</option>{categories.items.map(category => <option key={category._id} value={category._id}>{category.name}</option>)}</select>{categories.loading && <small>Loading categories...</small>}{categories.error && <small className="field-error">Categories unavailable: {categories.error}</small>}<small>Showing up to 20 categories.</small></label>
-        <label>Price (USD)<input required type="number" min="0" step="0.01" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} placeholder="0.00" /></label>
-        <label>Stock quantity<input required type="number" min="0" step="1" value={form.quantity} onChange={e => setForm({ ...form, quantity: e.target.value })} /></label>
+        <label>Category <span className="optional">Optional</span><select value={form.category} onChange={e => {
+          const category = categories.items.find(item => item._id === e.target.value);
+          const options = category ? (category.allowedUnits?.length ? category.allowedUnits : ['piece' as const]) : units;
+          setForm({ ...form, category: e.target.value, unit: options.includes(form.unit) ? form.unit : options[0] });
+        }}><option value="">No category</option>{categories.items.map(category => <option key={category._id} value={category._id}>{category.name}</option>)}</select>{categories.loading && <small>Loading categories...</small>}{categories.error && <small className="field-error">Categories unavailable: {categories.error}</small>}</label>
+        <label>Sold by<select value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value as MeasurementUnit })}>{allowedUnits.map(unit => <option key={unit} value={unit}>{unitLabels[unit]}</option>)}</select><small>Available units depend on the selected category.</small></label>
+        <label>Price (USD per {unitLabels[form.unit]})<input required type="number" min="0" step="0.01" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} placeholder="0.00" /></label>
+        <label>Stock ({unitLabels[form.unit]})<input required type="number" min="0" step={quantityStep} value={form.quantity} onChange={e => setForm({ ...form, quantity: e.target.value })} /></label>
+        <label>Minimum order ({unitLabels[form.unit]})<input required type="number" min={quantityStep} step={quantityStep} value={form.minimumQuantity} onChange={e => setForm({ ...form, minimumQuantity: e.target.value })} /><small>Smallest amount a customer can add.</small></label>
+        <label>Order increment ({unitLabels[form.unit]})<input required type="number" min={quantityStep} step={quantityStep} value={form.orderIncrement} onChange={e => setForm({ ...form, orderIncrement: e.target.value })} /><small>Amount added or removed after the minimum.</small></label>
+        <label>Low-stock threshold ({unitLabels[form.unit]})<input required type="number" min="0" step={quantityStep} value={form.lowStockThreshold} onChange={e => setForm({ ...form, lowStockThreshold: e.target.value })} /></label>
+        <label className="form-wide">Primary product image URL <span className="optional">Optional</span><input type="url" value={form.imageUrl} onChange={e => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://example.com/product.jpg" /><small>Use a direct image URL. File uploads will be added with storage integration.</small></label>
         <label className="form-wide">Description<textarea required rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Describe this product" /></label>
       </div>
-      <div className="form-actions"><button type="button" className="button button-secondary" onClick={onClose} disabled={saving}>Cancel</button><button className="button button-primary" disabled={saving}>{saving ? 'Saving...' : 'Create product'}</button></div>
+      <div className="form-actions"><button type="button" className="button button-secondary" onClick={onClose} disabled={saving}>Cancel</button><button className="button button-primary" disabled={saving}>{saving ? 'Saving...' : product ? 'Save product' : 'Create product'}</button></div>
     </form>
   );
 }
 
-function CategoryForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
+function CategoryForm({ category, onClose, onSaved }: { category?: Category; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState(category?.name ?? '');
+  const [slug, setSlug] = useState(category?.slug ?? '');
+  const [allowedUnits, setAllowedUnits] = useState<MeasurementUnit[]>(category?.allowedUnits?.length ? category.allowedUnits : ['piece']);
+  const [imageUrl, setImageUrl] = useState(category?.imageUrl ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -174,7 +249,10 @@ function CategoryForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     setSaving(true);
     setError(null);
     try {
-      await adminApi.createCategory({ name: name.trim(), slug: slug.trim() });
+      if (!allowedUnits.length) throw new Error('Select at least one measurement unit.');
+      const data = { name: name.trim(), slug: slug.trim(), allowedUnits, imageUrl: imageUrl.trim() };
+      if (category) await adminApi.updateCategory(category._id, data);
+      else await adminApi.createCategory(data);
       onClose();
       await onSaved();
     } catch (err) {
@@ -186,41 +264,48 @@ function CategoryForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
 
   return (
     <form className="form-panel" onSubmit={submit}>
-      <div className="form-heading"><div><h3>Add a category</h3><p>Create a group for your products.</p></div><button type="button" className="icon-button" aria-label="Close category form" onClick={onClose} disabled={saving}><Icon name="close" /></button></div>
+      <div className="form-heading"><div><h3>{category ? 'Edit category' : 'Add a category'}</h3><p>Choose the units available to products in this group.</p></div><button type="button" className="icon-button" aria-label="Close category form" onClick={onClose} disabled={saving}><Icon name="close" /></button></div>
       {error && <div className="alert" role="alert">{error}</div>}
-      <div className="form-grid"><label>Category name<input required value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Accessories" /></label><label>Slug<input required value={slug} onChange={e => setSlug(e.target.value)} placeholder="e.g. accessories" /></label></div>
-      <div className="form-actions"><button type="button" className="button button-secondary" onClick={onClose} disabled={saving}>Cancel</button><button className="button button-primary" disabled={saving}>{saving ? 'Saving...' : 'Create category'}</button></div>
+      <div className="form-grid">
+        <label>Category name<input required value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Vegetables" /></label>
+        <label>Slug<input required value={slug} onChange={e => setSlug(e.target.value)} placeholder="e.g. vegetables" /></label>
+        <fieldset className="form-wide unit-options"><legend>Allowed measurement units</legend><p>Products in this category can use any selected unit.</p><div>{units.map(unit => <label key={unit}><input type="checkbox" checked={allowedUnits.includes(unit)} onChange={e => setAllowedUnits(e.target.checked ? [...allowedUnits, unit] : allowedUnits.filter(value => value !== unit))} />{unitLabels[unit]}</label>)}</div></fieldset>
+        <label className="form-wide">Category image URL <span className="optional">Optional</span><input type="url" value={imageUrl} onChange={e => setImageUrl(e.target.value)} placeholder="https://example.com/category.jpg" /><small>Use a direct image URL. File uploads will be added with storage integration.</small></label>
+      </div>
+      <div className="form-actions"><button type="button" className="button button-secondary" onClick={onClose} disabled={saving}>Cancel</button><button className="button button-primary" disabled={saving}>{saving ? 'Saving...' : category ? 'Save category' : 'Create category'}</button></div>
     </form>
   );
 }
 
 function ProductsPage() {
-  const { items, loading, error, reload } = useList<Product>(loadProducts);
+  const { items, loading, error, reload, page, pages, total, setPage } = usePageList<Product>(loadProductPage);
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Product | undefined>();
   return (
     <>
-      <PageHeading eyebrow="CATALOG" title="Products" description="Your products, all in one place." action={<button className="button button-primary" onClick={() => setShowForm(true)}><Icon name="plus" size={18} /> Add product</button>} />
-      {showForm && <ProductForm onClose={() => setShowForm(false)} onSaved={reload} />}
+      <PageHeading eyebrow="CATALOG" title="Products" description="Your products, all in one place." action={<button className="button button-primary" onClick={() => { setEditing(undefined); setShowForm(true); }}><Icon name="plus" size={18} /> Add product</button>} />
+      {showForm && <ProductForm key={editing?._id ?? 'new'} product={editing} onClose={() => setShowForm(false)} onSaved={reload} />}
       <Panel title="Product catalog" description="View your latest products and inventory.">
         <ListState loading={loading} error={error} empty={!items.length} icon="products" title="Your catalog starts here" description="Add your first product to start building your store." onRetry={reload} />
-        {!loading && !error && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th></tr></thead><tbody>{items.map(product => <tr key={product._id}><td><strong>{product.name}</strong><small>{product.sku || 'No SKU'}</small></td><td>{product.category?.name || 'Uncategorized'}</td><td>${Number(product.price).toFixed(2)}</td><td>{product.stock?.quantity ?? 0}</td><td><Status value={product.status} /></td></tr>)}</tbody></table></div>}
-        {!loading && !error && <div className="panel-footer">Showing {items.length} of up to 20 products</div>}
+        {!loading && !error && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Min. order</th><th>Status</th><th>Actions</th></tr></thead><tbody>{items.map(product => <tr key={product._id}><td><div className="category-name">{product.images?.[0]?.url && <img className="category-image" src={product.images[0].url} alt="" />}<div><strong>{product.name}</strong><small>{product.sku || 'No SKU'}</small></div></div></td><td>{product.category?.name || 'Uncategorized'}</td><td>${Number(product.price).toFixed(2)} / {unitLabels[product.unit ?? 'piece']}</td><td>{product.stock?.quantity ?? 0} {unitLabels[product.unit ?? 'piece']}</td><td>{product.minimumQuantity ?? 1} {unitLabels[product.unit ?? 'piece']}</td><td><Status value={product.status} /></td><td><button className="button button-secondary" type="button" onClick={() => { setEditing(product); setShowForm(true); }} aria-label={`Edit ${product.name}`}>Edit</button></td></tr>)}</tbody></table></div>}
+        {!error && <ListPagination page={page} pages={pages} total={total} count={items.length} loading={loading} onPage={setPage} />}
       </Panel>
     </>
   );
 }
 
 function CategoriesPage() {
-  const { items, loading, error, reload } = useList<Category>(loadCategories);
+  const { items, loading, error, reload, page, pages, total, setPage } = usePageList<Category>(loadCategoryPage);
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Category | undefined>();
   return (
     <>
-      <PageHeading eyebrow="CATALOG" title="Categories" description="A little organization goes a long way." action={<button className="button button-primary" onClick={() => setShowForm(true)}><Icon name="plus" size={18} /> Add category</button>} />
-      {showForm && <CategoryForm onClose={() => setShowForm(false)} onSaved={reload} />}
+      <PageHeading eyebrow="CATALOG" title="Categories" description="A little organization goes a long way." action={<button className="button button-primary" onClick={() => { setEditing(undefined); setShowForm(true); }}><Icon name="plus" size={18} /> Add category</button>} />
+      {showForm && <CategoryForm key={editing?._id ?? 'new'} category={editing} onClose={() => setShowForm(false)} onSaved={reload} />}
       <Panel title="All categories" description="Keep your catalog organized and easy to explore.">
         <ListState loading={loading} error={error} empty={!items.length} icon="categories" title="No categories yet" description="Create a category to start organizing your products." onRetry={reload} />
-        {!loading && !error && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Category</th><th>Slug</th><th>Status</th></tr></thead><tbody>{items.map(category => <tr key={category._id}><td><strong>{category.name}</strong></td><td>{category.slug}</td><td><Status value={category.isActive ? 'active' : 'inactive'} /></td></tr>)}</tbody></table></div>}
-        {!loading && !error && <div className="panel-footer">Showing {items.length} of up to 20 categories</div>}
+        {!loading && !error && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Category</th><th>Slug</th><th>Allowed units</th><th>Status</th><th>Actions</th></tr></thead><tbody>{items.map(category => <tr key={category._id}><td><div className="category-name">{category.imageUrl && <img className="category-image" src={category.imageUrl} alt="" />}<strong>{category.name}</strong></div></td><td>{category.slug}</td><td>{(category.allowedUnits?.length ? category.allowedUnits : ['piece' as const]).map(unit => unitLabels[unit]).join(', ')}</td><td><Status value={category.isActive ? 'active' : 'inactive'} /></td><td><button className="button button-secondary" type="button" onClick={() => { setEditing(category); setShowForm(true); }} aria-label={`Edit ${category.name}`}>Edit</button></td></tr>)}</tbody></table></div>}
+        {!error && <ListPagination page={page} pages={pages} total={total} count={items.length} loading={loading} onPage={setPage} />}
       </Panel>
     </>
   );
@@ -308,8 +393,8 @@ export function App() {
         <div className="sidebar-bottom"><div className="workspace-icon">C</div><div><strong>Store workspace</strong><small>Admin panel</small></div><span className="workspace-dot" /></div>
       </aside>
       <div className="main-layout">
-        <header className="topbar"><div className="breadcrumb"><span>Workspace</span><span>/</span><strong>{current?.label || 'Products'}</strong></div><div className="topbar-right"><span className="workspace-badge"><span /> STORE WORKSPACE</span><span className="avatar" aria-label="Admin workspace">A</span></div></header>
-        <main className="main-content"><Routes><Route path="/" element={<Navigate to="/products" replace />} /><Route path="/products" element={<ProductsPage />} /><Route path="/categories" element={<CategoriesPage />} /><Route path="/users" element={<UsersPage />} /><Route path="/orders" element={<OrdersPage />} /></Routes><footer className="app-footer"><span>Commerce admin</span><span>Made for your everyday work <Icon name="check" size={14} /></span></footer></main>
+        <header className="topbar"><div className="breadcrumb"><span>Workspace</span><span>/</span><strong>{current?.label || 'Dashboard'}</strong></div><div className="topbar-right"><span className="workspace-badge"><span /> STORE WORKSPACE</span><button type="button" className="button button-secondary" onClick={signOut}>Sign out</button><span className="avatar" aria-label="Admin workspace">A</span></div></header>
+        <main className="main-content"><Routes><Route path="/" element={<Navigate to="/dashboard" replace />} /><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/categories" element={<CategoriesPage />} /><Route path="/users" element={<UsersPage />} /><Route path="/orders" element={<OrdersPage />} /></Routes><footer className="app-footer"><span>Commerce admin</span><span>Made for your everyday work <Icon name="check" size={14} /></span></footer></main>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import { measurementUnits, type MeasurementUnit, validImageUrl, validQuantity } from './catalog-fields';
 
 // Extend Document type for cleaner typing
 interface ICategory extends Document {
@@ -8,6 +9,8 @@ interface ICategory extends Document {
   parentId?: string;
   sortOrder: number;
   isActive: boolean;
+  allowedUnits: MeasurementUnit[];
+  imageUrl?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -18,6 +21,9 @@ interface IProduct extends Document {
   description: string;
   shortDescription?: string;
   price: number;
+  unit: MeasurementUnit;
+  minimumQuantity: number;
+  orderIncrement: number;
   compareAtPrice?: number;
   sku: string;
   barcode?: string;
@@ -134,6 +140,7 @@ interface IOrder extends Document {
     productName: string;
     productSlug: string;
     quantity: number;
+    unit: MeasurementUnit;
     price: number;
     total: number;
     attributes?: {
@@ -190,6 +197,15 @@ const CategorySchema = new Schema<ICategory>({
   parentId: { type: String, trim: true },
   sortOrder: { type: Number, default: 0 },
   isActive: { type: Boolean, default: true },
+  allowedUnits: {
+    type: [{ type: String, enum: measurementUnits }],
+    default: ['piece'],
+    validate: {
+      validator: (units: string[]) => units.length > 0 && new Set(units).size === units.length,
+      message: 'Select at least one unit without duplicates.',
+    },
+  },
+  imageUrl: { type: String, trim: true, validate: { validator: validImageUrl, message: 'Image must be an HTTP or HTTPS URL.' } },
 }, { timestamps: true });
 
 // Product Schema
@@ -199,6 +215,15 @@ const ProductSchema = new Schema<IProduct>({
   description: { type: String, required: true },
   shortDescription: { type: String, trim: true },
   price: { type: Number, required: true, min: 0 },
+  unit: { type: String, enum: measurementUnits, default: 'piece', required: true },
+  minimumQuantity: {
+    type: Number, default: 1, required: true,
+    validate: { validator: (value: number) => value > 0 && validQuantity(value), message: 'Minimum quantity must be positive with at most three decimal places.' },
+  },
+  orderIncrement: {
+    type: Number, default: 1, required: true,
+    validate: { validator: (value: number) => value > 0 && validQuantity(value), message: 'Order increment must be positive with at most three decimal places.' },
+  },
   compareAtPrice: { type: Number, min: 0 },
   sku: { type: String, required: true, unique: true, trim: true, uppercase: true },
   barcode: { type: String, trim: true },
@@ -215,14 +240,14 @@ const ProductSchema = new Schema<IProduct>({
   isDigital: { type: Boolean, default: false },
   isWishlistEligible: { type: Boolean, default: true },
   stock: {
-    quantity: { type: Number, default: 0, min: 0 },
-    lowStockThreshold: { type: Number, default: 10 },
+    quantity: { type: Number, default: 0, validate: { validator: validQuantity, message: 'Stock must be non-negative with at most three decimal places.' } },
+    lowStockThreshold: { type: Number, default: 10, validate: { validator: validQuantity, message: 'Low-stock threshold must be non-negative with at most three decimal places.' } },
     trackInventory: { type: Boolean, default: true },
     allowBackorder: { type: Boolean, default: false },
   },
   images: [
     {
-      url: { type: String, required: true },
+      url: { type: String, required: true, trim: true, validate: { validator: validImageUrl, message: 'Image must be an HTTP or HTTPS URL.' } },
       alt: { type: String },
       isPrimary: { type: Boolean, default: false },
       sortOrder: { type: Number, default: 0 },
@@ -268,6 +293,15 @@ const ProductSchema = new Schema<IProduct>({
   },
   metadata: { type: Map, of: Schema.Types.Mixed },
 }, { timestamps: true });
+
+ProductSchema.pre('validate', function () {
+  if (this.unit === 'piece') {
+    if (!Number.isInteger(this.minimumQuantity)) this.invalidate('minimumQuantity', 'Minimum quantity must be a whole number for pieces.');
+    if (!Number.isInteger(this.orderIncrement)) this.invalidate('orderIncrement', 'Order increment must be a whole number for pieces.');
+    if (this.stock?.quantity != null && !Number.isInteger(this.stock.quantity)) this.invalidate('stock.quantity', 'Stock must be a whole number for pieces.');
+    if (this.stock?.lowStockThreshold != null && !Number.isInteger(this.stock.lowStockThreshold)) this.invalidate('stock.lowStockThreshold', 'Low-stock threshold must be a whole number for pieces.');
+  }
+});
 
 // User Schema
 const UserSchema = new Schema<IUser>({
@@ -342,7 +376,8 @@ const OrderSchema = new Schema<IOrder>({
       product: { type: Schema.Types.ObjectId, ref: 'Product' },
       productName: { type: String, required: true },
       productSlug: { type: String, required: true },
-      quantity: { type: Number, required: true, min: 1 },
+      quantity: { type: Number, required: true, validate: { validator: (value: number) => value > 0 && validQuantity(value), message: 'Order quantity must be positive with at most three decimal places.' } },
+      unit: { type: String, enum: measurementUnits, default: 'piece' },
       price: { type: Number, required: true, min: 0 },
       total: { type: Number, required: true, min: 0 },
       attributes: { type: Map, of: Schema.Types.Mixed },
@@ -351,6 +386,14 @@ const OrderSchema = new Schema<IOrder>({
   notes: { type: String },
   metadata: { type: Map, of: Schema.Types.Mixed },
 }, { timestamps: true });
+
+OrderSchema.pre('validate', function () {
+  for (const [index, item] of this.items.entries()) {
+    if (item.unit === 'piece' && !Number.isInteger(item.quantity)) {
+      this.invalidate(`items.${index}.quantity`, 'Order quantity must be a whole number for pieces.');
+    }
+  }
+});
 
 // Review Schema
 const ReviewSchema = new Schema<IReview>({

@@ -5,18 +5,23 @@ type Props = {
   label: string;
   quantity: number;
   max: number;
+  minimum: number;
+  increment: number;
+  unit: string;
   onChange: (quantity: number) => void;
 };
 
-export default function QuantityStepper({ label, quantity, max, onChange }: Props) {
-  const atMax = quantity >= max;
+export default function QuantityStepper({ label, quantity, max, minimum, increment, unit, onChange }: Props) {
+  const quantityUnits = Math.round(quantity * 1000);
+  const incrementUnits = Math.round(increment * 1000);
+  const atMax = max !== Infinity && quantityUnits + incrementUnits > Math.round(max * 1000);
   return (
     <View style={styles.stepper}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${label}`} style={styles.button} onPress={() => onChange(quantity - 1)}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${label}`} style={styles.button} onPress={() => onChange(quantityUnits <= Math.round(minimum * 1000) ? 0 : (quantityUnits - incrementUnits) / 1000)}>
         <Text style={styles.sign}>−</Text>
       </Pressable>
-      <Text style={styles.quantity}>{quantity}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${label}`} disabled={atMax} style={[styles.button, atMax && styles.disabled]} onPress={() => onChange(quantity + 1)}>
+      <Text style={styles.quantity}>{quantity} {unit}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${label}`} disabled={atMax} style={[styles.button, atMax && styles.disabled]} onPress={() => onChange((quantityUnits + incrementUnits) / 1000)}>
         <Text style={styles.sign}>+</Text>
       </Pressable>
     </View>

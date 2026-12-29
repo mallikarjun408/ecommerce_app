@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Product } from '../api';
 import QuantityStepper from '../components/QuantityStepper';
-import { availableStock, cartTotal, type Cart } from '../cart';
+import { availableStock, cartTotal, quantityRules, type Cart } from '../cart';
 import { colors, formatPrice } from '../theme';
 
 type Props = {
@@ -28,16 +28,17 @@ export default function CartScreen({ cart, onQuantityChange, onBrowse }: Props) 
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.list}>
-        {items.map(({ product, quantity }) => (
-          <View key={product._id} style={styles.item}>
+        {items.map(({ product, quantity }) => {
+          const { minimum, increment, unit } = quantityRules(product);
+          return <View key={product._id} style={styles.item}>
             <View style={styles.details}>
               <Text style={styles.name}>{product.name}</Text>
-              <Text style={styles.muted}>{formatPrice(product.price)} each</Text>
+              <Text style={styles.muted}>{formatPrice(product.price)} / {unit}</Text>
               <Text style={styles.subtotal}>{formatPrice(product.price * quantity)}</Text>
             </View>
-            <QuantityStepper label={product.name} quantity={quantity} max={availableStock(product)} onChange={next => onQuantityChange(product, next)} />
-          </View>
-        ))}
+            <QuantityStepper label={product.name} quantity={quantity} max={availableStock(product)} minimum={minimum} increment={increment} unit={unit} onChange={next => onQuantityChange(product, next)} />
+          </View>;
+        })}
       </ScrollView>
       <View style={styles.footer}>
         <View style={styles.totalRow}>

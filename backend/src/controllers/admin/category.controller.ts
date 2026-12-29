@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { Category } from '../../config/schemas';
+import { Category, Product } from '../../config/schemas';
 import { asyncHandler, ApiError } from '../../middleware/error.middleware';
 
 // @desc    Get all categories
@@ -58,11 +58,20 @@ export const createCategory = asyncHandler(async (req: Request, res: Response) =
 // @route   PUT /api/admin/categories/:id
 // @access  Admin
 export const updateCategory = asyncHandler(async (req: Request, res: Response) => {
-  const category = await Category.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
-    runValidators: true,
-  });
+  const category = await Category.findById(req.params.id);
   if (!category) throw new ApiError(404, 'Category not found');
+  category.set(req.body);
+  await category.validate();
+  if (req.body.allowedUnits !== undefined) {
+    const incompatibleUnits = [
+      { unit: { $exists: true, $nin: category.allowedUnits } },
+      ...(!category.allowedUnits.includes('piece') ? [{ unit: { $exists: false } }] : []),
+    ];
+    if (await Product.exists({ category: category._id, $or: incompatibleUnits })) {
+      throw new ApiError(400, 'A product in this category uses a unit you are trying to remove.');
+    }
+  }
+  await category.save();
   res.json({ success: true, data: category });
 });
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Category, Product } from '../api';
 import QuantityStepper from '../components/QuantityStepper';
-import { availableStock, type Cart } from '../cart';
+import { availableStock, quantityRules, type Cart } from '../cart';
 import { colors, formatPrice } from '../theme';
 
 type Props = {
@@ -67,6 +67,8 @@ export default function ShopScreen({ products, categories, cart, loading, error,
           {visible.map(product => {
             const quantity = cart[product._id]?.quantity ?? 0;
             const stock = availableStock(product);
+            const { minimum, increment, unit } = quantityRules(product);
+            const canAdd = stock >= minimum;
             const image = product.images?.[0]?.url;
             return (
               <View key={product._id} style={styles.cell}>
@@ -80,12 +82,13 @@ export default function ShopScreen({ products, categories, cart, loading, error,
                   )}
                   <Text numberOfLines={1} style={styles.category}>{product.category?.name ?? 'Uncategorized'}</Text>
                   <Text numberOfLines={2} style={styles.name}>{product.name}</Text>
-                  <Text style={styles.price}>{formatPrice(product.price)}</Text>
+                  <Text style={styles.price}>{formatPrice(product.price)} / {unit}</Text>
+                  <Text style={styles.minimum}>Min. {minimum} {unit} · step {increment} {unit}</Text>
                   {quantity > 0 ? (
-                    <QuantityStepper label={product.name} quantity={quantity} max={stock} onChange={next => onQuantityChange(product, next)} />
+                    <QuantityStepper label={product.name} quantity={quantity} max={stock} minimum={minimum} increment={increment} unit={unit} onChange={next => onQuantityChange(product, next)} />
                   ) : (
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Add ${product.name}`} disabled={stock < 1} style={[styles.add, stock < 1 && styles.addDisabled]} onPress={() => onQuantityChange(product, 1)}>
-                      <Text style={[styles.addText, stock < 1 && styles.addTextDisabled]}>{stock < 1 ? 'Out of stock' : 'Add'}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Add ${product.name}`} disabled={!canAdd} style={[styles.add, !canAdd && styles.addDisabled]} onPress={() => onQuantityChange(product, minimum)}>
+                      <Text style={[styles.addText, !canAdd && styles.addTextDisabled]}>{canAdd ? 'Add' : stock > 0 ? 'Below minimum' : 'Out of stock'}</Text>
                     </Pressable>
                   )}
                 </View>
@@ -116,7 +119,8 @@ const styles = StyleSheet.create({
   initial: { fontSize: 40, fontWeight: '700', color: colors.primary },
   category: { fontSize: 11, color: colors.muted },
   name: { fontSize: 14, fontWeight: '600', color: colors.text, minHeight: 38, marginTop: 2 },
-  price: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 8 },
+  price: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 3 },
+  minimum: { color: colors.muted, fontSize: 11, marginBottom: 8 },
   add: { height: 36, borderRadius: 8, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   addDisabled: { backgroundColor: colors.border },
   addText: { color: colors.surface, fontWeight: '600' },

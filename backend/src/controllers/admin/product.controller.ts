@@ -1,6 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
-import { Product } from '../../config/schemas';
+import { Category, Product } from '../../config/schemas';
 import { asyncHandler, ApiError } from '../../middleware/error.middleware';
+
+async function saveProduct(product: InstanceType<typeof Product>) {
+  await product.validate();
+  if (product.category) {
+    const category = await Category.findById(product.category);
+    if (!category) throw new ApiError(400, 'Category not found.');
+    if (!category.allowedUnits.includes(product.unit)) throw new ApiError(400, 'Unit is not allowed for this category.');
+  }
+  await product.save();
+}
 
 // @desc    Get all products
 // @route   GET /api/admin/products
@@ -53,7 +63,8 @@ export const getProductById = asyncHandler(async (req: Request, res: Response) =
 // @route   POST /api/admin/products
 // @access  Admin
 export const createProduct = asyncHandler(async (req: Request, res: Response) => {
-  const product = await Product.create(req.body);
+  const product = new Product(req.body);
+  await saveProduct(product);
   res.status(201).json({ success: true, data: product });
 });
 
@@ -61,11 +72,15 @@ export const createProduct = asyncHandler(async (req: Request, res: Response) =>
 // @route   PUT /api/admin/products/:id
 // @access  Admin
 export const updateProduct = asyncHandler(async (req: Request, res: Response) => {
-  const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
-    runValidators: true,
-  });
+  const product = await Product.findById(req.params.id);
   if (!product) throw new ApiError(404, 'Product not found');
+  const { stock, ...updates } = req.body;
+  product.set(updates);
+  if (stock !== undefined) {
+    if (!stock || typeof stock !== 'object' || Array.isArray(stock)) throw new ApiError(400, 'Stock must be an object.');
+    for (const [field, value] of Object.entries(stock)) product.set(`stock.${field}`, value);
+  }
+  await saveProduct(product);
   res.json({ success: true, data: product });
 });
 

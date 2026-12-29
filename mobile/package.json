@@ -5,6 +5,7 @@
   "scripts": {
     "web": "vite",
     "web:build": "vite build",
+    "test": "node --test test/*.test.cjs",
     "start": "react-native start",
     "android": "react-native run-android",
     "ios": "react-native run-ios",

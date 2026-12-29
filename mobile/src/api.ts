@@ -1,24 +1,23 @@
-import { Platform } from 'react-native';
+import { API_URL } from './config';
 
-// Web goes through the Vite proxy; 10.0.2.2 is the host machine as seen from the Android emulator.
-const HOST = Platform.select({ web: '', android: 'http://10.0.2.2:5000', default: 'http://localhost:5000' });
-
-export type Category = { _id: string; name: string; isActive: boolean };
+export type Category = { _id: string; name: string };
+export type MeasurementUnit = 'kg' | 'g' | 'l' | 'ml' | 'piece';
 
 export type Product = {
   _id: string;
   name: string;
   description?: string;
   price: number;
-  status: string;
+  unit?: MeasurementUnit;
+  minimumQuantity?: number;
+  orderIncrement?: number;
   category?: { _id: string; name: string } | null;
   stock?: { quantity: number; trackInventory: boolean; allowBackorder: boolean };
   images?: { url: string }[];
 };
 
-// UI testing only: a released app must not call the admin API.
 async function get<T>(path: string): Promise<T[]> {
-  const response = await fetch(`${HOST}/api/v1/admin${path}`);
+  const response = await fetch(`${API_URL}/api/v1/catalog${path}`);
   if (!response.ok) {
     throw new Error(`Request failed (${response.status})`);
   }
@@ -28,8 +27,8 @@ async function get<T>(path: string): Promise<T[]> {
 
 export async function loadCatalog() {
   const [products, categories] = await Promise.all([
-    get<Product>('/products?status=active&limit=100'),
-    get<Category>('/categories?limit=100'),
+    get<Product>('/products'),
+    get<Category>('/categories'),
   ]);
-  return { products, categories: categories.filter(category => category.isActive) };
+  return { products, categories };
 }

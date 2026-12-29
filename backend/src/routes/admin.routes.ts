@@ -28,8 +28,11 @@ import {
   updatePaymentStatus,
   getOrderStats,
 } from '../controllers/admin/order.controller';
+import { getDashboard } from '../controllers/admin/dashboard.controller';
 
 const router = Router();
+
+router.get('/dashboard', getDashboard);
 
 // Category Routes
 router.get('/categories', getCategories);

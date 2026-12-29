@@ -17,6 +17,10 @@ The preview renders through `react-native-web`, so native look and behavior can 
 
 The `android/` and `ios/` native projects have not been generated yet. Once the Android SDK is installed, copy them from a `@react-native-community/cli init` project of the same React Native version and name (`EcommerceApp`), then run `npm start` and `npm run android`.
 
-## Before release
+## Deployment
 
-The catalog is read from the unauthenticated admin API, which is acceptable only for local UI testing. Add public read-only endpoints first. Checkout is not implemented.
+The catalog comes from the public, read-only `/api/v1/catalog` endpoints. For a hosted web build, set `VITE_API_URL` to the backend address (for example `https://your-backend.vercel.app`) and redeploy.
+
+Products show price per selected unit. The cart starts with the product minimum and changes quantity by its configured increment; the cart tab counts distinct product lines. Legacy products default to one piece. Checkout is not implemented, so these cart rules must also be enforced by the server when checkout is built.
+
+Native builds use the local addresses in `src/config.ts`; change them before release.
