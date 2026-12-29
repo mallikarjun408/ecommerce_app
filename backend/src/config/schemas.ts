@@ -113,9 +113,13 @@ interface IUser extends Document {
 interface IOrder extends Document {
   orderNumber: string;
   user: Schema.Types.ObjectId | IUser;
+  customerUid?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  submissionFingerprint?: string;
   status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
-  paymentMethod: 'credit_card' | 'debit_card' | 'wallet' | 'bank_transfer' | 'cod';
+  paymentMethod: 'credit_card' | 'debit_card' | 'wallet' | 'bank_transfer' | 'cod' | 'none';
   subtotal: number;
   tax: number;
   shipping: number;
@@ -129,6 +133,8 @@ interface IOrder extends Document {
     country: string;
   };
   shippingAddress: {
+    recipientName?: string;
+    phone?: string;
     street: string;
     city: string;
     state: string;
@@ -143,6 +149,7 @@ interface IOrder extends Document {
     unit: MeasurementUnit;
     price: number;
     total: number;
+    reservedQuantity?: number;
     attributes?: {
       [key: string]: any;
     };
@@ -337,6 +344,10 @@ const UserSchema = new Schema<IUser>({
 const OrderSchema = new Schema<IOrder>({
   orderNumber: { type: String, required: true, unique: true },
   user: { type: Schema.Types.ObjectId, ref: 'User' },
+  customerUid: { type: String },
+  customerEmail: { type: String },
+  customerPhone: { type: String },
+  submissionFingerprint: { type: String },
   status: {
     type: String,
     enum: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'],
@@ -349,7 +360,7 @@ const OrderSchema = new Schema<IOrder>({
   },
   paymentMethod: {
     type: String,
-    enum: ['credit_card', 'debit_card', 'wallet', 'bank_transfer', 'cod'],
+    enum: ['credit_card', 'debit_card', 'wallet', 'bank_transfer', 'cod', 'none'],
     default: 'credit_card'
   },
   subtotal: { type: Number, required: true, min: 0 },
@@ -365,6 +376,8 @@ const OrderSchema = new Schema<IOrder>({
     country: { type: String, required: true },
   },
   shippingAddress: {
+    recipientName: { type: String, trim: true },
+    phone: { type: String, trim: true },
     street: { type: String, required: true },
     city: { type: String, required: true },
     state: { type: String, required: true },
@@ -380,6 +393,7 @@ const OrderSchema = new Schema<IOrder>({
       unit: { type: String, enum: measurementUnits, default: 'piece' },
       price: { type: Number, required: true, min: 0 },
       total: { type: Number, required: true, min: 0 },
+      reservedQuantity: { type: Number, default: 0, validate: { validator: validQuantity, message: 'Invalid reserved quantity.' } },
       attributes: { type: Map, of: Schema.Types.Mixed },
     }
   ],

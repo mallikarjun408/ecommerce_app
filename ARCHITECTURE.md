@@ -8,7 +8,7 @@ future enhancements are described separately from functionality that already exi
 ```text
 Admin browser (React + Vite)           Customer app (React Native / React Native Web)
        |                                         |
-       | Google sign-in; bearer token            | public, read-only catalog
+       | Google sign-in; bearer token            | Firebase sign-in; ID token for orders
        v                                         v
                  Backend (Express + TypeScript)
                          |
@@ -19,12 +19,13 @@ Admin browser (React + Vite)           Customer app (React Native / React Native
 
 Google Identity Services provides admin identity. The backend verifies the Google ID
 token and issues its own short-lived admin token; Google is not the database. The
-customer app does not use admin endpoints.
+customer app does not use admin endpoints. Firebase Authentication verifies customer
+Google and phone identities separately from admin sign-in.
 
 | Module | Directory | Responsibility |
 | --- | --- | --- |
 | Web admin | [`admin/`](./admin/) | Admin sign-in, catalog maintenance, inventory and sales overview |
-| Customer app | [`mobile/`](./mobile/) | Catalog browsing and an in-memory shopping cart |
+| Customer app | [`mobile/`](./mobile/) | Customer sign-in, catalog, cart and order submission |
 | Backend | [`backend/`](./backend/) | Authentication, REST APIs, validation, reporting, MongoDB access |
 
 ## Web admin
@@ -36,7 +37,8 @@ The admin is a React/TypeScript single-page application built with Vite and
 - **Products:** paginated listing, creation and editing of catalog and stock fields.
 - **Categories:** paginated listing, creation and editing of allowed units and image URLs.
 - **Customers:** read-only list in the current UI.
-- **Orders:** list and order-status updates. The API also supports payment-status updates.
+- **Orders:** search by order number or city, view details, and update order status.
+  The API also supports payment-status updates.
 
 [`admin/src/App.tsx`](./admin/src/App.tsx) contains the shell and catalog forms;
 [`Dashboard.tsx`](./admin/src/Dashboard.tsx) renders the overview;
@@ -58,19 +60,25 @@ navigation or global-state library. The cart is in memory and is lost on reload.
 
 - **Shop:** loads the public catalog, searches products, filters by category, and
   displays product images, prices per unit, and quantity controls.
-- **Cart:** displays quantities and totals; the cart tab counts distinct product
-  lines. Checkout is disabled.
+- **Sign-in:** Firebase Google or phone OTP with an international calling-code
+  picker in the web preview.
+- **Account:** a side menu offers a read-only sign-in profile, a settings placeholder,
+  and sign-out.
+- **Cart:** displays quantities and totals; the cart tab counts distinct product lines.
+- **Checkout:** collects a delivery address, submits the order, and displays its
+  confirmation number. Payment integration is not implemented.
 - **Availability:** customer controls respect the product minimum, increment and
   tracked stock available in the catalog response.
 
-[`mobile/src/api.ts`](./mobile/src/api.ts) loads the catalog,
+[`mobile/src/api.ts`](./mobile/src/api.ts) loads the catalog and submits orders,
 [`cart.ts`](./mobile/src/cart.ts) implements cart quantity rules, and
 [`screens/`](./mobile/src/screens/) and [`components/`](./mobile/src/components/)
 contain the UI. Prices are currently displayed in USD.
 
 The browser preview uses `react-native-web` and an Android-style frame. It is not a
 substitute for testing on a device: native `android/` and `ios/` projects have not yet
-been generated. See [`mobile/README.md`](./mobile/README.md).
+been generated. Customer authentication and retry storage also require native-specific
+implementation. See [`mobile/README.md`](./mobile/README.md).
 
 Web development proxies `/api` to the local backend. Hosted web builds use
 `VITE_API_URL` as the **backend origin**, for example `https://your-backend.example`.
@@ -117,8 +125,25 @@ does not imply that a customer-facing feature or endpoint is implemented.
   array; the current form edits the first image URL. Use images that you have
   permission to use. Search-result page URLs are not direct image URLs.
 - Images are **not uploaded or stored by the application**. S3 integration is
-  future work. Inventory is manually maintained; completing or updating an order
-  does not automatically deduct stock.
+  future work. Customer order submission reserves available tracked stock in a
+  transaction. Backorders reserve only available stock. Cancelling an unshipped
+  customer order restores its reserved quantity once; cancelled orders cannot be
+  reopened, and customer order statuses cannot move backward. Returns and legacy
+  orders need manual inventory adjustments.
+
+### Customer orders
+
+The server validates the Firebase token, delivery fields, product status, quantity
+rules, current stock and prices. It stores a price and identity snapshot and uses
+MongoDB transactions to reserve stock and create the order together. This requires
+Atlas or another replica set. An account-scoped submission identifier makes retries
+idempotent; the web client retains the pending request in session storage until it
+receives confirmation. Closing the tab loses that recovery record.
+
+New orders start pending, with payment method `none`, payment status pending, and
+zero tax and delivery charges. No payment is collected. The customer gets an order
+number; admins can search it and view the order details. Customer-facing order
+history, Firebase account linking and native authentication are not implemented.
 
 ### Dashboard semantics
 
@@ -159,8 +184,13 @@ The API currently permits CORS requests from any origin. Public catalog and heal
 endpoints do not require a token; other admin routes do. Treat the bearer token and
 backend environment variables as secrets. The existing admin user-creation API
 stores the supplied password without hashing and returns the created document:
-**do not use it for real credentials** until account handling is secured. Customer
-authentication is not implemented.
+**do not use it for real credentials** until account handling is secured.
+
+Customer web sign-in uses Firebase Authentication (Google or verified phone).
+The backend verifies Firebase ID tokens against `FIREBASE_PROJECT_ID` and only
+accepts those providers; customer tokens do not grant admin access. It does not check
+revocation on each request. Firebase manages the browser session. Order identity
+snapshots are stored on orders rather than creating legacy password-based User records.
 
 ## API reference
 
@@ -175,15 +205,15 @@ false` and a message, with details for some validation errors.
 | Public | `GET /catalog/categories` | Active categories, at most 100 |
 | Public | `GET /admin/auth/config` | Google web client ID |
 | Public | `POST /admin/login` | Exchange a Google credential for an admin token |
+| Customer | `POST /customer/orders` | Submit an idempotent order with a Firebase bearer token |
 | Admin | `GET /admin/dashboard` | Inventory and sales; accepts `startDate`, `endDate`, `stockPage` |
 | Admin | `GET /admin/categories`, `GET /admin/categories/:id`, `POST /admin/categories`, `PUT /admin/categories/:id`, `DELETE /admin/categories/:id` | Category operations |
 | Admin | `GET /admin/products`, `GET /admin/products/:id`, `POST /admin/products`, `PUT /admin/products/:id`, `DELETE /admin/products/:id` | Product operations |
 | Admin | `GET /admin/users`, `GET /admin/users/:id`, `POST /admin/users`, `PUT /admin/users/:id`, `DELETE /admin/users/:id`, `PATCH /admin/users/:id/toggle-status` | User operations; see security warning above |
 | Admin | `GET /admin/orders`, `GET /admin/orders/:id`, `GET /admin/orders/stats`, `PATCH /admin/orders/:id/status`, `PATCH /admin/orders/:id/payment-status` | Order operations and existing order statistics |
 
-There is currently no customer checkout or order-creation API. When one is added,
-the server must independently validate minimum quantities, increments and stock;
-client-side cart checks alone are not sufficient.
+The customer order API independently validates minimum quantities, increments,
+prices and stock; client-side cart checks alone are not sufficient.
 
 ## Local development
 
@@ -198,13 +228,16 @@ Use Node.js and npm compatible with the module dependencies. The optional
    - `ADMIN_GOOGLE_EMAILS`: comma-separated allowed Google account emails.
    - `ADMIN_SESSION_SECRET`: 64 hexadecimal characters, generated for example
      with `openssl rand -hex 32`.
+   - `FIREBASE_PROJECT_ID`: Firebase project ID for customer token verification.
    - `PORT`: optional local backend port; defaults to `5000`.
 2. In Google Cloud, configure the OAuth consent screen and add both
    `http://localhost:5173` and `http://127.0.0.1:5173` as authorized JavaScript
    origins for the web client. If the audience requires test users, add the
    intended admins. This button uses a JavaScript callback, so it does not need
    a Google client secret or redirect URI.
-3. Install dependencies and start each module in a separate terminal:
+3. Configure the customer Firebase web app, enabled providers and authorized domains
+   as described in [`mobile/README.md`](./mobile/README.md).
+4. Install dependencies and start each module in a separate terminal:
 
    ```bash
    npm --prefix backend ci
@@ -243,9 +276,9 @@ Import the repository as three separate projects:
 
 | Project | Root directory | Build/output | Required configuration |
 | --- | --- | --- | --- |
-| Backend | `backend` | Express preset; exported app | `MONGODB_URI`, `GOOGLE_CLIENT_ID`, `ADMIN_GOOGLE_EMAILS`, `ADMIN_SESSION_SECRET` |
+| Backend | `backend` | Express preset; exported app | `MONGODB_URI`, `GOOGLE_CLIENT_ID`, `ADMIN_GOOGLE_EMAILS`, `ADMIN_SESSION_SECRET`, `FIREBASE_PROJECT_ID` |
 | Admin | `admin` | `npm run build` → `dist` | `VITE_API_BASE_URL=https://your-backend.example/api/v1/admin` |
-| Customer web | `mobile` | `npm run web:build` → `dist` | `VITE_API_URL=https://your-backend.example` |
+| Customer web | `mobile` | `npm run web:build` → `dist` | `VITE_API_URL` and the Firebase web settings in [`mobile/.env.example`](./mobile/.env.example) |
 
 Add the deployed admin HTTPS origin to the Google client's authorized JavaScript
 origins. Configure Atlas networking and a database user with access to the intended
@@ -272,8 +305,10 @@ Backend tests cover authentication, catalog validation/routes and dashboard date
 handling; mobile tests cover cart quantity rules. Authentication tests mock Google,
 and dashboard tests use mocked aggregates, so a real Google sign-in and MongoDB
 integration check are still needed when configuring or deploying environments.
+The customer-order integration test runs when `TEST_MONGO_URI` points to a
+dedicated disposable replica set; Firebase identities are mocked in this test.
 The admin Vite build is not a standalone TypeScript type-check.
 
-Major unfinished areas include secure customer accounts, native project setup and
-device testing, server-side checkout and stock deduction, payments, image upload
-storage, and production hardening. Review dependency advisories before deployment.
+Major unfinished areas include native authentication and device testing, customer
+order history, payments, image upload storage, and production hardening. Review
+dependency advisories before deployment.

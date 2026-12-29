@@ -6,6 +6,8 @@ import catalogRoutes from './routes/catalog.routes';
 import { connectMongo } from './config/mongo';
 import { googleConfig, limitLogin, login, requireAdmin } from './middleware/auth.middleware';
 import { errorHandler } from './middleware/error.middleware';
+import { requireCustomer } from './middleware/customer-auth.middleware';
+import customerRoutes from './routes/customer.routes';
 
 const app = express();
 
@@ -28,6 +30,7 @@ app.get('/api/v1/admin/auth/config', googleConfig);
 app.post('/api/v1/admin/login', database, limitLogin, login);
 app.use('/api/v1/admin', requireAdmin, database, adminRoutes);
 app.use('/api/v1/catalog', database, catalogRoutes);
+app.use('/api/v1/customer', requireCustomer, database, customerRoutes);
 
 // Health check
 app.get('/api/v1/health', database, (req, res) => {

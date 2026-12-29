@@ -191,13 +191,11 @@ export const adminApi = {
 
   // Orders
   getOrders: (params?: { search?: string; status?: string; page?: number; limit?: number }) => {
-    const search = params?.search || '';
-    const status = params?.status || '';
-    const page = params?.page || 1;
-    const limit = params?.limit || 20;
-    let qs = `?search=${search}&page=${page}&limit=${limit}`;
-    if (status) qs += `&status=${status}`;
-    return fetchApi(`/orders${qs}`).then(r => r.data);
+    const query = new URLSearchParams({
+      search: params?.search || '', page: String(params?.page || 1), limit: String(params?.limit || 20),
+    });
+    if (params?.status) query.set('status', params.status);
+    return fetchApi(`/orders?${query}`).then(r => r.data);
   },
 
   getOrder: (id: string) => fetchApi(`/orders/${id}`).then(r => r.data),

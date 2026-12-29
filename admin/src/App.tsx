@@ -29,6 +29,10 @@ type Order = {
   total: number;
   createdAt: string;
   user?: { firstName: string; lastName: string } | null;
+  customerEmail?: string;
+  customerPhone?: string;
+  shippingAddress?: { recipientName?: string; phone?: string; street?: string; city?: string; state?: string; postalCode?: string; country?: string };
+  items?: { productName: string; quantity: number; unit: string; total: number }[];
 };
 type OrderStats = {
   totalOrders: number;
@@ -69,24 +73,25 @@ const loadProductPage = (page: number) => adminApi.getProductsPage(page);
 const loadCategoryPage = (page: number) => adminApi.getCategoriesPage(page);
 const loadAllCategories = () => adminApi.getAllCategories();
 const loadUsers = () => adminApi.getUsers({ page: 1, limit: 20 });
-const loadOrders = () => adminApi.getOrders({ page: 1, limit: 20 });
 
 function useList<T>(loader: () => Promise<unknown>) {
   const [items, setItems] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const request = useRef(0);
 
   const reload = useCallback(async () => {
+    const current = ++request.current;
     setLoading(true);
     setError(null);
     try {
       const data = await loader();
       if (!Array.isArray(data)) throw new Error('The server returned an unexpected response.');
-      setItems(data);
+      if (current === request.current) setItems(data);
     } catch (err) {
-      setError(errorMessage(err));
+      if (current === request.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, [loader]);
 
@@ -327,6 +332,9 @@ function UsersPage() {
 }
 
 function OrdersPage() {
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const loadOrders = useCallback(() => adminApi.getOrders({ page: 1, limit: 20, search: query }), [query]);
   const { items, loading, error, reload } = useList<Order>(loadOrders);
   const [updating, setUpdating] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -371,8 +379,12 @@ function OrdersPage() {
       {statsVisible && statsLoading && <div className="state compact" role="status"><span className="spinner" /> Loading order statistics...</div>}
       {statsVisible && stats && !statsLoading && <div className="stats-grid"><div><span>Total orders</span><strong>{stats.totalOrders}</strong></div><div><span>Delivered</span><strong>{stats.deliveredOrders}</strong></div><div><span>Pending payments</span><strong>{stats.pendingPayments}</strong></div><div><span>Delivered revenue</span><strong>${Number(stats.revenue).toFixed(2)}</strong></div></div>}
       <Panel title="Recent orders" description="Review and update your latest orders.">
-        <ListState loading={loading} error={error} empty={!items.length} icon="orders" title="No orders yet" description="When customers place orders, you'll see them here." onRetry={reload} />
-        {!loading && !error && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Payment</th><th>Order status</th></tr></thead><tbody>{items.map(order => <tr key={order._id}><td><strong>#{order.orderNumber}</strong><small>{order.createdAt ? new Date(order.createdAt).toLocaleDateString() : ''}</small></td><td>{order.user ? `${order.user.firstName} ${order.user.lastName}` : 'Guest'}</td><td>${Number(order.total).toFixed(2)}</td><td><Status value={order.paymentStatus} /></td><td><select className="status-select" aria-label={`Status for order ${order.orderNumber}`} value={order.status} disabled={updating === order._id} onChange={e => void updateStatus(order._id, e.target.value)}>{['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'].map(status => <option key={status} value={status}>{status}</option>)}</select></td></tr>)}</tbody></table></div>}
+        <form className="order-search" onSubmit={event => { event.preventDefault(); if (query === search.trim()) void reload(); else setQuery(search.trim()); }}>
+          <label htmlFor="order-search">Find by order number or city</label>
+          <div><input id="order-search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Order number" /><button className="button button-secondary" type="submit">Search</button></div>
+        </form>
+        <ListState loading={loading} error={error} empty={!items.length} icon="orders" title={query ? 'No matching orders' : 'No orders yet'} description={query ? 'Try another order number or city.' : "When customers place orders, you'll see them here."} onRetry={reload} />
+        {!loading && !error && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Payment</th><th>Order status</th></tr></thead><tbody>{items.map(order => <tr key={order._id}><td><strong>#{order.orderNumber}</strong><small>{order.createdAt ? new Date(order.createdAt).toLocaleDateString() : ''}</small><details><summary>Order details</summary>{order.items?.map((item, index) => <small key={`${item.productName}-${index}`}>{item.productName}: {item.quantity} {item.unit} · ${Number(item.total).toFixed(2)}</small>)}{order.shippingAddress && <small>Deliver to: {[order.shippingAddress.recipientName, order.shippingAddress.phone, order.shippingAddress.street, order.shippingAddress.city, order.shippingAddress.state, order.shippingAddress.postalCode, order.shippingAddress.country].filter(Boolean).join(', ')}</small>}</details></td><td>{order.user ? `${order.user.firstName} ${order.user.lastName}` : order.customerEmail || order.customerPhone || order.shippingAddress?.recipientName || 'Guest'}</td><td>${Number(order.total).toFixed(2)}</td><td><Status value={order.paymentStatus} /></td><td><select className="status-select" aria-label={`Status for order ${order.orderNumber}`} value={order.status} disabled={updating === order._id} onChange={e => void updateStatus(order._id, e.target.value)}>{['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'].map(status => <option key={status} value={status}>{status}</option>)}</select></td></tr>)}</tbody></table></div>}
         {!loading && !error && <div className="panel-footer">Showing {items.length} of up to 20 orders</div>}
       </Panel>
     </>
