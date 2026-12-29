@@ -41,7 +41,7 @@ export default function App() {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor={colors.header} />
       <View style={styles.header}>
-        <Text style={styles.title}>{tab === 'shop' ? 'CountryDelight' : 'Your cart'}</Text>
+        <Text style={styles.title}>{tab === 'shop' ? 'EcommerceApp' : 'Your cart'}</Text>
         {tab === 'shop' && <Text style={styles.subtitle}>Fresh produce, delivered</Text>}
       </View>
 
