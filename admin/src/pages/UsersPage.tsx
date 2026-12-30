@@ -1,9 +1,9 @@
-import adminApi from '../api';
+import { userService } from '../api';
 import { ListState, PageHeading, Panel, Status } from '../components/ui';
 import { useList } from '../hooks/useList';
 import type { Customer } from '../types';
 
-const loadUsers = () => adminApi.getUsers({ page: 1, limit: 20 });
+const loadUsers = () => userService.getRecentUsers();
 
 export function UsersPage() {
   const { items, loading, error, reload } = useList<Customer>(loadUsers);

@@ -20,11 +20,16 @@ export type Product = {
 
 export type Customer = { _id: string; firstName: string; lastName: string; email: string; role: string; status: string };
 
+export const orderStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'] as const;
+export const paymentStatuses = ['pending', 'paid', 'failed', 'refunded'] as const;
+export type OrderStatus = (typeof orderStatuses)[number];
+export type PaymentStatus = (typeof paymentStatuses)[number];
+
 export type Order = {
   _id: string;
   orderNumber: string;
-  status: string;
-  paymentStatus: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
   total: number;
   createdAt: string;
   user?: { firstName: string; lastName: string } | null;

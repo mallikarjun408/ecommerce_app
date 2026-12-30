@@ -37,15 +37,24 @@ The admin is a React/TypeScript single-page application built with Vite and
 - **Products:** paginated listing, creation and editing of catalog and stock fields.
 - **Categories:** paginated listing, creation and editing of allowed units and image URLs.
 - **Customers:** read-only list in the current UI.
-- **Orders:** search by order number or city, view details, and update order status.
-  The API also supports payment-status updates.
+- **Orders:** search by order number or city, view details, and update order and
+  payment status.
 
-[`admin/src/App.tsx`](./admin/src/App.tsx) contains the shell and catalog forms;
-[`Dashboard.tsx`](./admin/src/Dashboard.tsx) renders the overview;
-[`AuthGate.tsx`](./admin/src/AuthGate.tsx) handles Google sign-in; and
-[`api.ts`](./admin/src/api.ts) calls the backend. UI state and fetch results are held
-in React component state. The Google button loads Google's hosted Identity Services
-script; it does not collect Google passwords in this app.
+The admin source in [`admin/src`](./admin/src) is layered so that each part has one job:
+
+| Location | Responsibility |
+| --- | --- |
+| [`routes.tsx`](./admin/src/routes.tsx), [`App.tsx`](./admin/src/App.tsx) | Page list and the shell that renders it; add a page in `routes.tsx` |
+| [`pages/`](./admin/src/pages/) | Compose hooks and components for one screen |
+| [`components/`](./admin/src/components/) | Markup and local input state |
+| [`hooks/`](./admin/src/hooks/) | Loading, saving and sign-in state |
+| [`forms/`](./admin/src/forms/) | Convert between form values and API input |
+| [`services/`](./admin/src/services/) | One service per API resource, depending on the `HttpClient` interface |
+| [`api.ts`](./admin/src/api.ts) | Creates and connects the service instances |
+
+[`AuthGate.tsx`](./admin/src/AuthGate.tsx) shows the app or the login page. UI state
+and fetch results are held in React component state. The Google button loads Google's
+hosted Identity Services script; it does not collect Google passwords in this app.
 
 For local development, the Vite server proxies `/api` to `http://localhost:5000`.
 For a hosted build, `VITE_API_BASE_URL` must be the **full admin API prefix**, such as
@@ -305,6 +314,7 @@ Run the relevant checks from the repository root:
 
 ```bash
 npm --prefix backend test
+npm --prefix admin run typecheck
 npm --prefix admin run build
 npm --prefix mobile test
 npm --prefix mobile run typecheck
@@ -317,7 +327,7 @@ and dashboard tests use mocked aggregates, so a real Google sign-in and MongoDB
 integration check are still needed when configuring or deploying environments.
 The customer-order integration test runs when `TEST_MONGO_URI` points to a
 dedicated disposable replica set; Firebase identities are mocked in this test.
-The admin Vite build is not a standalone TypeScript type-check.
+The admin Vite build does not type-check; run the separate `typecheck` script.
 
 Major unfinished areas include native authentication and device testing, customer
 order history, payments, image upload storage, and production hardening. Review

@@ -1,28 +1,27 @@
-import type { Order, OrderStats } from '../types';
-import type { AdminHttpClient } from './http';
+import type { Order, OrderStats, OrderStatus, PaymentStatus } from '../types';
+import type { HttpClient } from './http';
 
 export class OrderService {
-  constructor(private readonly http: AdminHttpClient) {}
+  constructor(private readonly http: HttpClient) {}
 
-  getOrders(params: { search?: string; status?: string; page?: number; limit?: number } = {}) {
-    const query = new URLSearchParams({
-      search: params.search || '',
-      page: String(params.page || 1),
-      limit: String(params.limit || 20),
-    });
-    if (params.status) query.set('status', params.status);
-    return this.http.request<Order[]>(`/orders?${query}`).then(response => response.data);
+  async getOrders(search: string) {
+    const query = new URLSearchParams({ search, page: '1', limit: '20' });
+    return (await this.http.request<Order[]>(`/orders?${query}`)).data;
   }
 
-  updateStatus(id: string, status: string) {
-    return this.http.request<Order>(`/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }).then(response => response.data);
+  async updateStatus(id: string, status: OrderStatus) {
+    await this.patch(`/orders/${id}/status`, { status });
   }
 
-  updatePaymentStatus(id: string, paymentStatus: string) {
-    return this.http.request<Order>(`/orders/${id}/payment-status`, { method: 'PATCH', body: JSON.stringify({ paymentStatus }) }).then(response => response.data);
+  async updatePaymentStatus(id: string, paymentStatus: PaymentStatus) {
+    await this.patch(`/orders/${id}/payment-status`, { paymentStatus });
   }
 
-  getStats() {
-    return this.http.request<OrderStats>('/orders/stats').then(response => response.data);
+  async getStats() {
+    return (await this.http.request<OrderStats>('/orders/stats')).data;
+  }
+
+  private patch(path: string, data: object) {
+    return this.http.request(path, { method: 'PATCH', body: JSON.stringify(data) });
   }
 }

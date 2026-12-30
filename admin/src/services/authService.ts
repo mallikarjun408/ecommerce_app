@@ -1,10 +1,9 @@
-import type { AdminHttpClient } from './http';
-import type { AdminSession } from './http';
+import type { HttpClient, TokenStore } from './http';
 
-export class AdminAuthService {
-  constructor(private readonly http: AdminHttpClient, private readonly session: AdminSession) {}
+export class AuthService {
+  constructor(private readonly http: HttpClient, private readonly tokens: TokenStore) {}
 
-  isSignedIn() { return this.session.getToken() !== null; }
+  isSignedIn() { return this.tokens.getToken() !== null; }
 
   async getGoogleClientId() {
     const { data } = await this.http.request<{ clientId: string }>('/auth/config');
@@ -18,8 +17,6 @@ export class AdminAuthService {
       body: JSON.stringify({ credential }),
     });
     if (typeof data?.token !== 'string' || !data.token) throw new Error('Invalid sign-in response from the server.');
-    this.session.setToken(data.token);
+    this.tokens.setToken(data.token);
   }
-
-  signOut() { this.session.clear(); }
 }

@@ -1,8 +1,8 @@
 import type { Category, CategoryInput, Product, ProductInput } from '../types';
-import type { AdminHttpClient, ApiResponse } from './http';
+import type { HttpClient } from './http';
 
 export class CatalogService {
-  constructor(private readonly http: AdminHttpClient) {}
+  constructor(private readonly http: HttpClient) {}
 
   getCategoriesPage(page: number) {
     return this.http.request<Category[]>(`/categories?page=${page}&limit=20`);
@@ -24,23 +24,19 @@ export class CatalogService {
     return categories;
   }
 
-  createCategory(data: CategoryInput) {
-    return this.http.request<Category>('/categories', { method: 'POST', body: JSON.stringify(data) }).then(response => response.data);
+  async saveCategory(data: CategoryInput, id?: string) {
+    await this.save('/categories', data, id);
   }
 
-  updateCategory(id: string, data: CategoryInput) {
-    return this.http.request<Category>(`/categories/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(response => response.data);
-  }
-
-  getProductsPage(page: number): Promise<ApiResponse<Product[]>> {
+  getProductsPage(page: number) {
     return this.http.request<Product[]>(`/products?page=${page}&limit=20`);
   }
 
-  createProduct(data: ProductInput) {
-    return this.http.request<Product>('/products', { method: 'POST', body: JSON.stringify(data) }).then(response => response.data);
+  async saveProduct(data: ProductInput, id?: string) {
+    await this.save('/products', data, id);
   }
 
-  updateProduct(id: string, data: ProductInput) {
-    return this.http.request<Product>(`/products/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(response => response.data);
+  private save(path: string, data: object, id?: string) {
+    return this.http.request(id ? `${path}/${id}` : path, { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) });
   }
 }
