@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { Product } from '../api';
+import type { Product } from '../types';
 import QuantityStepper from '../components/QuantityStepper';
 import { availableStock, cartTotal, quantityRules, type Cart } from '../cart';
 import { colors, formatPrice } from '../theme';

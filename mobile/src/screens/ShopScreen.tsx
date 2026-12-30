@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { Category, Product } from '../api';
+import type { Category, Product } from '../types';
 import QuantityStepper from '../components/QuantityStepper';
 import { availableStock, quantityRules, type Cart } from '../cart';
 import { colors, formatPrice } from '../theme';

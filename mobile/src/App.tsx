@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, View } from 'react-native';
-import { loadCatalog, type Category, type OrderConfirmation, type Product } from './api';
-import { observeCustomer, signOutCustomer, type CustomerUser } from './auth';
+import type { CustomerUser } from './auth';
 import { cartCount, setQuantity, type Cart } from './cart';
 import SideMenu from './components/SideMenu';
+import { useCatalog } from './hooks/useCatalog';
+import { useCustomerSession } from './hooks/useCustomerSession';
 import { clearPendingOrder, readPendingOrder } from './pending-order';
 import AccountScreen from './screens/AccountScreen';
 import CartScreen from './screens/CartScreen';
@@ -11,6 +12,7 @@ import CheckoutScreen from './screens/CheckoutScreen';
 import LoginScreen from './screens/LoginScreen';
 import ShopScreen from './screens/ShopScreen';
 import { colors, formatPrice } from './theme';
+import type { OrderConfirmation, Product } from './types';
 
 type Tab = 'shop' | 'cart' | 'checkout' | 'confirmation' | 'profile' | 'settings';
 
@@ -22,14 +24,6 @@ const titles: Record<Tab, string> = {
 export default function App() {
   const [tab, setTab] = useState<Tab>('shop');
   const [cart, setCart] = useState<Cart>({});
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [user, setUser] = useState<CustomerUser | null>(null);
-  const currentUser = useRef<CustomerUser | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -40,11 +34,7 @@ export default function App() {
     catch { setPending(true); }
   }, []);
 
-  useEffect(() => observeCustomer(next => {
-    currentUser.current = next;
-    setUser(next);
-    setAuthLoading(false);
-    setAuthError(null);
+  const handleCustomerChange = useCallback((next: CustomerUser | null) => {
     setMenuOpen(false);
     setCart({});
     setConfirmation(null);
@@ -61,25 +51,9 @@ export default function App() {
       setPending(false);
       setTab('shop');
     }
-  }, message => { setAuthLoading(false); setAuthError(message); }), []);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const catalog = await loadCatalog();
-      setProducts(catalog.products);
-      setCategories(catalog.categories);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Something went wrong.');
-    } finally {
-      setLoading(false);
-    }
   }, []);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  const { user, currentUser, loading: authLoading, error: authError, signOut } = useCustomerSession(handleCustomerChange);
+  const { products, categories, loading, error, reload } = useCatalog();
 
   const changeQuantity = (product: Product, quantity: number) => setCart(current => setQuantity(current, product, quantity));
   const count = cartCount(cart);
@@ -150,8 +124,7 @@ export default function App() {
       </View>}
       <SideMenu visible={menuOpen} user={user} onClose={() => setMenuOpen(false)} onProfile={() => navigateToAccount('profile')} onSettings={() => navigateToAccount('settings')} onSignOut={() => {
         setMenuOpen(false);
-        setAuthError(null);
-        void signOutCustomer().catch(cause => setAuthError(cause instanceof Error ? cause.message : 'Could not sign out.'));
+        signOut();
       }} />
     </SafeAreaView>
   );

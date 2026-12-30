@@ -1,4 +1,4 @@
-import type { OrderSubmission } from './api';
+import type { OrderSubmission } from './types';
 
 export function readPendingOrder(_uid: string): OrderSubmission | null { return null; }
 export function savePendingOrder(_uid: string, _order: OrderSubmission): void {

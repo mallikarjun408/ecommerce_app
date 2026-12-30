@@ -71,8 +71,11 @@ navigation or global-state library. The cart is in memory and is lost on reload.
 - **Availability:** customer controls respect the product minimum, increment and
   tracked stock available in the catalog response.
 
-[`mobile/src/api.ts`](./mobile/src/api.ts) loads the catalog and submits orders,
-[`cart.ts`](./mobile/src/cart.ts) implements cart quantity rules, and
+[`mobile/src/catalog.ts`](./mobile/src/catalog.ts) loads the catalog, while
+[`api.ts`](./mobile/src/api.ts) handles customer address and order requests.
+[`checkout.ts`](./mobile/src/checkout.ts) contains checkout validation and submission
+orchestration; the hooks in [`hooks/`](./mobile/src/hooks/) manage customer session,
+catalog, and checkout state. [`cart.ts`](./mobile/src/cart.ts) implements cart quantity rules, and
 [`screens/`](./mobile/src/screens/) and [`components/`](./mobile/src/components/)
 contain the UI. Prices are currently displayed in USD.
 

@@ -1,4 +1,4 @@
-import type { Product } from './api';
+import type { Product } from './types';
 
 export type Cart = Record<string, { product: Product; quantity: number }>;
 const scale = 1000;

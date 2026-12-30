@@ -1,4 +1,4 @@
-import type { OrderSubmission } from './api';
+import type { OrderSubmission } from './types';
 
 const key = (uid: string) => `customer-pending-order:${uid}`;
 

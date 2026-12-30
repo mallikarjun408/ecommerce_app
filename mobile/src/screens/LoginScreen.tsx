@@ -1,35 +1,20 @@
-import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { CountryCode } from 'libphonenumber-js';
-import { clearPhoneVerifier, confirmPhoneCode, sendPhoneCode, signInWithGoogle } from '../auth';
 import CountryCodePicker from '../components/CountryCodePicker';
-import { internationalPhoneNumber } from '../phone';
+import { useSignIn } from '../hooks/useSignIn';
 import { colors } from '../theme';
 
 export default function LoginScreen({ configurationError }: { configurationError: string | null }) {
-  const [phone, setPhone] = useState('');
-  const [country, setCountry] = useState<CountryCode>('US');
-  const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => () => clearPhoneVerifier(), []);
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    try { await action(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Sign-in failed. Please try again.'); }
-    finally { setBusy(false); }
-  }
+  const {
+    phone, setPhone, country, setCountry, code, setCode, codeSent, busy, error,
+    signInWithGoogle, submitPhone, useDifferentNumber,
+  } = useSignIn();
 
   return <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
     <Text style={styles.eyebrow}>FRESH FOOD, MADE SIMPLE</Text>
     <Text style={styles.title}>Welcome to EcommerceApp</Text>
     <Text style={styles.subtitle}>Sign in to browse, build your cart, and place an order.</Text>
     <View style={styles.card}>
-      <Pressable accessibilityRole="button" disabled={busy || !!configurationError} style={[styles.button, styles.google]} onPress={() => void run(signInWithGoogle)}>
+      <Pressable accessibilityRole="button" disabled={busy || !!configurationError} style={[styles.button, styles.google]} onPress={signInWithGoogle}>
         <Text style={styles.googleText}>Continue with Google</Text>
       </Pressable>
       <Text style={styles.divider}>or sign in with your mobile number</Text>
@@ -43,16 +28,10 @@ export default function LoginScreen({ configurationError }: { configurationError
         <TextInput accessibilityLabel="Verification code" keyboardType="number-pad" placeholder="Enter SMS code" style={styles.input} value={code} editable={!busy} onChangeText={setCode} />
       </>}
       <View nativeID="recaptcha-container" />
-      <Pressable accessibilityRole="button" disabled={busy || !!configurationError} style={[styles.button, (busy || !!configurationError) && styles.disabled]} onPress={() => void run(async () => {
-        if (codeSent) await confirmPhoneCode(code.trim());
-        else {
-          await sendPhoneCode(internationalPhoneNumber(phone, country));
-          setCodeSent(true);
-        }
-      })}>
+      <Pressable accessibilityRole="button" disabled={busy || !!configurationError} style={[styles.button, (busy || !!configurationError) && styles.disabled]} onPress={submitPhone}>
         {busy ? <ActivityIndicator color={colors.surface} /> : <Text style={styles.buttonText}>{codeSent ? 'Verify and sign in' : 'Send verification code'}</Text>}
       </Pressable>
-      {codeSent && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { clearPhoneVerifier(); setCodeSent(false); setCode(''); setError(null); }}><Text style={styles.link}>Use a different number</Text></Pressable>}
+      {codeSent && <Pressable accessibilityRole="button" disabled={busy} onPress={useDifferentNumber}><Text style={styles.link}>Use a different number</Text></Pressable>}
       {(configurationError || error) && <Text accessibilityRole="alert" style={styles.error}>{configurationError || error}</Text>}
     </View>
   </ScrollView>;

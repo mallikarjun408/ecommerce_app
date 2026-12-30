@@ -52,6 +52,12 @@ local session.
 The customer menu opens from the header and provides sign-out, a read-only profile
 from the signed-in account, and a settings placeholder.
 
+Mobile screens render UI while the hooks in `src/hooks/` manage sign-in, session,
+catalog and checkout state. `src/checkout.ts` validates and coordinates order submission;
+its storage and network operations are supplied by the checkout hook. `src/catalog.ts`
+loads catalog data, `src/api.ts` handles customer address and order requests, and
+`src/types.ts` contains the shared data types.
+
 ## Android / iOS (later)
 
 The `android/` and `ios/` native projects have not been generated yet. Firebase
