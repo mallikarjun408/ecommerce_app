@@ -118,7 +118,7 @@ export const updatePaymentStatus = asyncHandler(async (req: Request, res: Respon
   const order = await Order.findByIdAndUpdate(
     req.params.id,
     { paymentStatus: req.body.paymentStatus },
-    { new: true }
+    { new: true, runValidators: true }
   ).populate('user', 'firstName lastName email');
   if (!order) throw new ApiError(404, 'Order not found');
   res.json({ success: true, data: order });

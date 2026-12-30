@@ -1,4 +1,8 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+dotenv.config();
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import adminRoutes from './routes/admin.routes';
