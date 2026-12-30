@@ -33,6 +33,7 @@ export default function App() {
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuReturn = useRef<Tab>('shop');
 
   const checkPending = useCallback((uid: string) => {
     try { setPending(!!readPendingOrder(uid)); }
@@ -87,6 +88,10 @@ export default function App() {
     setMenuOpen(false);
     setTab(next);
   };
+  const navigateToAccount = (next: 'profile' | 'settings') => {
+    if (tab !== 'profile' && tab !== 'settings') menuReturn.current = tab;
+    navigate(next);
+  };
 
   if (authLoading) return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.primary} /></SafeAreaView>;
   if (!user) return <SafeAreaView style={styles.login}><LoginScreen configurationError={authError} /></SafeAreaView>;
@@ -128,10 +133,10 @@ export default function App() {
           <Text style={styles.confirmationText}>Save this number for assistance. No payment was collected.</Text>
           <Pressable accessibilityRole="button" style={styles.continueButton} onPress={() => navigate('shop')}><Text style={styles.continueText}>Continue shopping</Text></Pressable>
         </View>}
-        {(tab === 'profile' || tab === 'settings') && <AccountScreen page={tab} user={user} />}
+        {(tab === 'profile' || tab === 'settings') && <AccountScreen page={tab} user={user} onBack={() => navigate(menuReturn.current)} />}
       </View>
 
-      <View style={styles.tabs}>
+      {(tab === 'shop' || tab === 'cart') && !menuOpen && <View style={styles.tabs}>
         {(['shop', 'cart'] as const).map(key => {
           const selected = tab === key;
           const label = key === 'shop' ? 'Shop' : count > 0 ? `Cart (${count})` : 'Cart';
@@ -142,8 +147,8 @@ export default function App() {
             </Pressable>
           );
         })}
-      </View>
-      <SideMenu visible={menuOpen} user={user} onClose={() => setMenuOpen(false)} onProfile={() => navigate('profile')} onSettings={() => navigate('settings')} onSignOut={() => {
+      </View>}
+      <SideMenu visible={menuOpen} user={user} onClose={() => setMenuOpen(false)} onProfile={() => navigateToAccount('profile')} onSettings={() => navigateToAccount('settings')} onSignOut={() => {
         setMenuOpen(false);
         setAuthError(null);
         void signOutCustomer().catch(cause => setAuthError(cause instanceof Error ? cause.message : 'Could not sign out.'));

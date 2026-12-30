@@ -5,9 +5,10 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { Product, Order } = require('../dist/config/schemas');
+const { Product, Order, CustomerAddress } = require('../dist/config/schemas');
 const { requireCustomer } = require('../dist/middleware/customer-auth.middleware');
 const { createOrder } = require('../dist/controllers/customer-order.controller');
+const customerRoutes = require('../dist/routes/customer.routes').default;
 const { updateOrderStatus } = require('../dist/controllers/admin/order.controller');
 const { errorHandler } = require('../dist/middleware/error.middleware');
 
@@ -39,6 +40,7 @@ test('customer orders authenticate, reserve stock atomically, retry safely and r
   const app = express();
   app.use(express.json());
   app.post('/orders', requireCustomer, createOrder);
+  app.use('/customer', requireCustomer, customerRoutes);
   app.patch('/admin/orders/:id/status', updateOrderStatus);
   app.use(errorHandler);
   const server = app.listen(0);
@@ -54,7 +56,32 @@ test('customer orders authenticate, reserve stock atomically, retry safely and r
   const status = (orderId, value) => fetch(`${base}/admin/orders/${orderId}/status`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: value }),
   });
+  const savedAddress = (token, value) => fetch(`${base}/customer/address`, {
+    method: value === undefined ? 'GET' : 'PUT',
+    headers: { ...(value === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    ...(value === undefined ? {} : { body: JSON.stringify(value) }),
+  });
   try {
+    assert.equal((await savedAddress('')).status, 401);
+    assert.equal((await savedAddress('other')).status, 403);
+    assert.equal((await (await savedAddress('google')).json()).data, null);
+    assert.equal((await savedAddress('google', { ...address, city: '  ' })).status, 400);
+    assert.equal((await savedAddress('google', { ...address, street: 'x'.repeat(121) })).status, 400);
+    assert.equal((await CustomerAddress.countDocuments()), 0);
+    const stored = await savedAddress('google', { ...address, city: '  Test  ' });
+    assert.equal(stored.status, 200);
+    assert.equal(stored.headers.get('cache-control'), 'no-store');
+    assert.deepEqual((await stored.json()).data, address);
+    assert.deepEqual((await (await savedAddress('google')).json()).data, address);
+    assert.equal((await (await savedAddress('phone')).json()).data, null);
+    const replacement = { ...address, city: 'New City' };
+    assert.equal((await savedAddress('google', replacement)).status, 200);
+    assert.deepEqual((await (await savedAddress('google')).json()).data, replacement);
+    assert.equal((await CustomerAddress.countDocuments()), 1);
+    assert.equal((await savedAddress('phone', address)).status, 200);
+    assert.deepEqual((await (await savedAddress('google')).json()).data, replacement);
+    assert.deepEqual((await (await savedAddress('phone')).json()).data, address);
+
     assert.equal((await post(body, '')).status, 401);
     assert.equal((await post(body, 'expired')).status, 401);
     assert.equal((await post(body, 'other')).status, 403);

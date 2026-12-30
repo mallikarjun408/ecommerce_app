@@ -2,31 +2,19 @@ import { createHash } from 'crypto';
 import mongoose from 'mongoose';
 import { Product, Order } from '../config/schemas';
 import { validQuantity } from '../config/catalog-fields';
+import { parseDeliveryAddress, type DeliveryAddress } from '../config/delivery-address';
 import { ApiError, asyncHandler } from '../middleware/error.middleware';
 
 type Customer = { uid: string; email?: string; phone?: string };
-type Address = { recipientName: string; phone: string; street: string; city: string; state: string; postalCode: string; country: string };
 type InputItem = { productId: string; quantity: number };
 
-function parseOrder(body: unknown): { submissionId: string; address: Address; items: InputItem[] } {
+function parseOrder(body: unknown): { submissionId: string; address: DeliveryAddress; items: InputItem[] } {
   if (!body || typeof body !== 'object') throw new ApiError(400, 'Invalid order.');
   const input = body as Record<string, unknown>;
   if (typeof input.submissionId !== 'string' || !/^[a-f0-9-]{36}$/i.test(input.submissionId)) {
     throw new ApiError(400, 'Invalid submission identifier.');
   }
-  if (!input.address || typeof input.address !== 'object' || Array.isArray(input.address)) {
-    throw new ApiError(400, 'A delivery address is required.');
-  }
-  const source = input.address as Record<string, unknown>;
-  const fields = ['recipientName', 'phone', 'street', 'city', 'state', 'postalCode', 'country'] as const;
-  const address = {} as Address;
-  for (const field of fields) {
-    const value = source[field];
-    if (typeof value !== 'string' || !value.trim() || value.trim().length > 120) {
-      throw new ApiError(400, `A valid ${field} is required.`);
-    }
-    address[field] = value.trim();
-  }
+  const address = parseDeliveryAddress(input.address);
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 50) {
     throw new ApiError(400, 'An order must contain between 1 and 50 products.');
   }

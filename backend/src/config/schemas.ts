@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { measurementUnits, type MeasurementUnit, validImageUrl, validQuantity } from './catalog-fields';
+import type { DeliveryAddress } from './delivery-address';
 
 // Extend Document type for cleaner typing
 interface ICategory extends Document {
@@ -160,6 +161,11 @@ interface IOrder extends Document {
   };
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface ICustomerAddress {
+  _id: string;
+  address: DeliveryAddress;
 }
 
 interface IReview extends Document {
@@ -409,6 +415,19 @@ OrderSchema.pre('validate', function () {
   }
 });
 
+const CustomerAddressSchema = new Schema<ICustomerAddress>({
+  _id: { type: String, required: true },
+  address: {
+    recipientName: { type: String, required: true },
+    phone: { type: String, required: true },
+    street: { type: String, required: true },
+    city: { type: String, required: true },
+    state: { type: String, required: true },
+    postalCode: { type: String, required: true },
+    country: { type: String, required: true },
+  },
+}, { timestamps: true });
+
 // Review Schema
 const ReviewSchema = new Schema<IReview>({
   user: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -451,6 +470,7 @@ export const Category = mongoose.model<ICategory>('Category', CategorySchema);
 export const Product = mongoose.model<IProduct>('Product', ProductSchema);
 export const User = mongoose.model<IUser>('User', UserSchema);
 export const Order = mongoose.model<IOrder>('Order', OrderSchema);
+export const CustomerAddress = mongoose.model<ICustomerAddress>('CustomerAddress', CustomerAddressSchema);
 export const Review = mongoose.model<IReview>('Review', ReviewSchema);
 export const Wishlist = mongoose.model<IWishlist>('Wishlist', WishlistSchema);
 export const Notification = mongoose.model<INotification>('Notification', NotificationSchema);

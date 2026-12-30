@@ -67,7 +67,15 @@ Products show price per selected unit. The cart starts with the product minimum 
 changes quantity by its configured increment; the cart tab counts distinct product
 lines. Legacy products default to one piece.
 
-Checkout requires a delivery address. The backend verifies the Firebase token,
+Checkout loads the signed-in account's default delivery address, when available.
+Customers can edit it or enter a new one, choose whether to save it to their account,
+and review the address before confirming the order. The selected address is saved
+when the customer confirms, before order submission; unchecking the save option
+leaves the previous default unchanged. Saved addresses follow the Firebase account
+across devices. A failure to load or save an address is shown with a retry option.
+The Shop and Cart tabs appear only on those screens; account pages have a Back button.
+
+The backend verifies the Firebase token,
 rechecks product status, prices, quantity rules and stock, then atomically reserves
 tracked stock and saves the order. The server requires MongoDB Atlas or a replica
 set; a standalone MongoDB server cannot place orders. Orders currently have no

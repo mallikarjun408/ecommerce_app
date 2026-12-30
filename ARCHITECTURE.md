@@ -65,8 +65,9 @@ navigation or global-state library. The cart is in memory and is lost on reload.
 - **Account:** a side menu offers a read-only sign-in profile, a settings placeholder,
   and sign-out.
 - **Cart:** displays quantities and totals; the cart tab counts distinct product lines.
-- **Checkout:** collects a delivery address, submits the order, and displays its
-  confirmation number. Payment integration is not implemented.
+- **Checkout:** loads the account's saved delivery address, allows changes and
+  optional saving, and asks for confirmation before submitting the order. It then
+  displays the confirmation number. Payment integration is not implemented.
 - **Availability:** customer controls respect the product minimum, increment and
   tracked stock available in the catalog response.
 
@@ -132,6 +133,11 @@ does not imply that a customer-facing feature or endpoint is implemented.
   orders need manual inventory adjustments.
 
 ### Customer orders
+
+Each Firebase account can have one default delivery address in MongoDB. Authenticated
+customers can load or replace only their own address. Checkout offers to save the
+confirmed address before submitting the order; opting out preserves the old default.
+An address-load or address-save failure is shown instead of silently proceeding.
 
 The server validates the Firebase token, delivery fields, product status, quantity
 rules, current stock and prices. It stores a price and identity snapshot and uses
@@ -206,6 +212,7 @@ false` and a message, with details for some validation errors.
 | Public | `GET /admin/auth/config` | Google web client ID |
 | Public | `POST /admin/login` | Exchange a Google credential for an admin token |
 | Customer | `POST /customer/orders` | Submit an idempotent order with a Firebase bearer token |
+| Customer | `GET /customer/address`, `PUT /customer/address` | Read or replace the signed-in customer's default delivery address |
 | Admin | `GET /admin/dashboard` | Inventory and sales; accepts `startDate`, `endDate`, `stockPage` |
 | Admin | `GET /admin/categories`, `GET /admin/categories/:id`, `POST /admin/categories`, `PUT /admin/categories/:id`, `DELETE /admin/categories/:id` | Category operations |
 | Admin | `GET /admin/products`, `GET /admin/products/:id`, `POST /admin/products`, `PUT /admin/products/:id`, `DELETE /admin/products/:id` | Product operations |
