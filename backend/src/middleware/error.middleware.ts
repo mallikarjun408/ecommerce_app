@@ -1,7 +1,5 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
-import { ApiError } from './error.helper';
-
-export { ApiError };
+import { ApiError } from '../domain/api-error';
 
 // Wraps an async route handler so rejected promises reach the error handler
 export const asyncHandler =

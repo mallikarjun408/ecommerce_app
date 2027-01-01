@@ -1,4 +1,4 @@
-import { ApiError } from '../middleware/error.helper';
+import { ApiError } from './api-error';
 
 export type DeliveryAddress = {
   recipientName: string; phone: string; street: string; city: string;

@@ -1,9 +1,14 @@
-import { Router } from 'express';
-import { createOrder } from '../controllers/customer-order.controller';
-import { getAddress, saveAddress } from '../controllers/customer-address.controller';
+import { Router, type RequestHandler } from 'express';
 
-const router = Router();
-router.post('/orders', createOrder);
-router.get('/address', getAddress);
-router.put('/address', saveAddress);
-export default router;
+type CustomerControllers = {
+  orders: { create: RequestHandler };
+  addresses: { get: RequestHandler; save: RequestHandler };
+};
+
+export function createCustomerRouter({ orders, addresses }: CustomerControllers) {
+  const router = Router();
+  router.post('/orders', orders.create);
+  router.get('/address', addresses.get);
+  router.put('/address', addresses.save);
+  return router;
+}

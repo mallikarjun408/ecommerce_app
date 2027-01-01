@@ -103,18 +103,29 @@ changed appropriately for devices and production. Web-specific configuration is 
 ## Backend and data
 
 The backend is an Express application written in TypeScript with Mongoose models.
-[`backend/src/index.ts`](./backend/src/index.ts) assembles middleware and routes,
+[`backend/src/index.ts`](./backend/src/index.ts) mounts middleware and routes,
 listens on port `5000` by default locally, and exports the Express app for Vercel.
 Database-backed routes connect on demand. A cached connection promise is reused
 within a warm serverless instance and cleared on connection failure.
 
+Dependencies point inward: controllers call services, services depend on the
+interfaces in [`services/ports.ts`](./backend/src/services/ports.ts), and MongoDB,
+Google and Firebase code implements those interfaces.
+[`container.ts`](./backend/src/container.ts) is the only place that connects them.
+
 | Area | Main source |
 | --- | --- |
-| Models and validation | [`backend/src/config/schemas.ts`](./backend/src/config/schemas.ts), [`catalog-fields.ts`](./backend/src/config/catalog-fields.ts) |
-| MongoDB connection | [`backend/src/config/mongo.ts`](./backend/src/config/mongo.ts) |
-| API routes | [`backend/src/routes/`](./backend/src/routes/) |
-| Business operations and dashboard aggregates | [`backend/src/controllers/admin/`](./backend/src/controllers/admin/) |
-| Admin authentication and error handling | [`backend/src/middleware/`](./backend/src/middleware/) |
+| Business rules without database or HTTP code | [`backend/src/domain/`](./backend/src/domain/) |
+| Use cases and the interfaces they need | [`backend/src/services/`](./backend/src/services/) |
+| Database queries and transactions | [`backend/src/repositories/`](./backend/src/repositories/) |
+| Models and validation | [`backend/src/models/`](./backend/src/models/) |
+| HTTP handlers and routes | [`controllers/`](./backend/src/controllers/), [`routes/`](./backend/src/routes/) |
+| Authentication, database connection and error handling | [`backend/src/middleware/`](./backend/src/middleware/) |
+| Google and Firebase token verification | [`backend/src/integrations/`](./backend/src/integrations/) |
+| Environment and MongoDB connection | [`backend/src/config/`](./backend/src/config/) |
+
+To add a simple admin resource, implement the `CrudService` interface and register it
+in `container.ts` and [`admin.routes.ts`](./backend/src/routes/admin.routes.ts).
 
 Mongoose models cover categories, products, users, orders, reviews, wishlists and
 notifications. Product details and order items are embedded where appropriate;
@@ -277,15 +288,10 @@ Use Node.js and npm compatible with the module dependencies. The optional
    customer preview. The backend health check is
    `http://localhost:5000/api/v1/health`.
 
-The backend automatically loads `backend/.env`. It does **not** automatically load
-`backend/.env.local`; if using that file, explicitly load it and restart after
-changes. For example, after `npm --prefix backend run build`, run from `backend/`:
-
-```bash
-node --env-file=.env.local dist/index.js
-```
-
-Environment values already loaded into the process take precedence over `.env`.
+The backend loads `backend/.env.local` and then `backend/.env`
+([`load-env.ts`](./backend/src/load-env.ts)); restart it after changing either.
+Values already set in the process environment take precedence, followed by
+`.env.local`.
 Keep `.env` and `.env.local` out of Git; never put the session secret or MongoDB
 credentials in a `VITE_` variable.
 

@@ -1,18 +1,20 @@
-import { parseDeliveryAddress } from '../config/delivery-address';
-import { CustomerAddress } from '../config/schemas';
+import type { Response } from 'express';
+import type { Customer } from '../domain/types';
 import { asyncHandler } from '../middleware/error.middleware';
+import type { AddressService } from '../services/address.service';
 
-export const getAddress = asyncHandler(async (_req, res) => {
-  const customer = res.locals.customer as { uid: string };
-  const saved = await CustomerAddress.findById(customer.uid).lean();
+function sendAddress(res: Response, data: unknown) {
   res.set('Cache-Control', 'no-store');
-  res.json({ success: true, data: saved?.address ?? null });
-});
+  res.json({ success: true, data });
+}
 
-export const saveAddress = asyncHandler(async (req, res) => {
-  const customer = res.locals.customer as { uid: string };
-  const address = parseDeliveryAddress(req.body);
-  await CustomerAddress.findByIdAndUpdate(customer.uid, { $set: { address } }, { upsert: true, runValidators: true });
-  res.set('Cache-Control', 'no-store');
-  res.json({ success: true, data: address });
-});
+export function createCustomerAddressController(addresses: AddressService) {
+  return {
+    get: asyncHandler(async (_req, res) => {
+      sendAddress(res, await addresses.get((res.locals.customer as Customer).uid));
+    }),
+    save: asyncHandler(async (req, res) => {
+      sendAddress(res, await addresses.save((res.locals.customer as Customer).uid, req.body));
+    }),
+  };
+}

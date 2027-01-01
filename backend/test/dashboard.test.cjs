@@ -2,8 +2,9 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { test } = require('node:test');
 const express = require('express');
-const { Product, Order } = require('../dist/config/schemas');
-const { getDashboard } = require('../dist/controllers/admin/dashboard.controller');
+const { Product, Order } = require('../dist/models');
+const { controllers } = require('../dist/container');
+const getDashboard = controllers.dashboard.get;
 const { errorHandler } = require('../dist/middleware/error.middleware');
 
 test('dashboard validates dates and applies an inclusive UTC date range', async () => {

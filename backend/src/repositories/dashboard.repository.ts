@@ -1,38 +1,10 @@
-import { Request, Response } from 'express';
-import { Order, Product } from '../../config/schemas';
-import { ApiError, asyncHandler } from '../../middleware/error.middleware';
+import type { DateRange } from '../domain/dashboard-query';
+import { Order, Product } from '../models';
+import type { DashboardStore } from '../services/ports';
 
-function parseDate(value: unknown, name: string): Date | undefined {
-  if (value === undefined || value === '') return undefined;
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new ApiError(400, `${name} must be a date in YYYY-MM-DD format.`);
-  }
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw new ApiError(400, `${name} is not a valid date.`);
-  }
-  return date;
-}
-
-export const getDashboard = asyncHandler(async (req: Request, res: Response) => {
-  const start = parseDate(req.query.startDate, 'Start date');
-  const end = parseDate(req.query.endDate, 'End date');
-  if (start && end && start > end) throw new ApiError(400, 'Start date must not be after end date.');
-  const rawPage = req.query.stockPage ?? '1';
-  if (typeof rawPage !== 'string' || !/^[1-9]\d*$/.test(rawPage) || !Number.isSafeInteger(Number(rawPage))
-    || !Number.isSafeInteger((Number(rawPage) - 1) * 20)) {
-    throw new ApiError(400, 'Stock page must be a positive whole number.');
-  }
-  const stockPage = Number(rawPage);
-  const orderFilter: { createdAt?: { $gte?: Date; $lt?: Date } } = {};
-  if (start || end) {
-    orderFilter.createdAt = {};
-    if (start) orderFilter.createdAt.$gte = start;
-    if (end) orderFilter.createdAt.$lt = new Date(end.getTime() + 24 * 60 * 60 * 1000);
-  }
-
-  const [inventory, orders] = await Promise.all([
-    Product.aggregate([
+export class MongoDashboardRepository implements DashboardStore {
+  async inventory(skip: number, limit: number) {
+    const [facets] = await Product.aggregate([
       { $project: {
         name: 1, sku: 1, status: 1,
         unit: { $ifNull: ['$unit', 'piece'] },
@@ -75,14 +47,24 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
         ],
         stock: [
           { $sort: { name: 1, _id: 1 } },
-          { $skip: (stockPage - 1) * 20 },
-          { $limit: 20 },
+          { $skip: skip },
+          { $limit: limit },
           { $project: { name: 1, sku: 1, status: 1, unit: 1, quantity: 1, threshold: 1, minimum: 1, tracked: 1, backorder: 1, available: 1 } },
         ],
       } },
-    ]),
-    Order.aggregate([
-      { $match: orderFilter },
+    ]);
+    return facets;
+  }
+
+  async sales({ from, before }: DateRange) {
+    const match: { createdAt?: { $gte?: Date; $lt?: Date } } = {};
+    if (from || before) {
+      match.createdAt = {};
+      if (from) match.createdAt.$gte = from;
+      if (before) match.createdAt.$lt = before;
+    }
+    const [facets] = await Order.aggregate([
+      { $match: match },
       { $facet: {
         totals: [{ $group: {
           _id: null,
@@ -100,24 +82,7 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
           { $project: { _id: 0, date: '$_id', orders: 1, revenue: 1 } },
         ],
       } },
-    ]),
-  ]);
-  const inventoryFacet = inventory[0];
-  const orderFacet = orders[0];
-  if (!inventoryFacet || !orderFacet) throw new Error('Dashboard aggregation returned no result.');
-  const inventoryTotals = inventoryFacet.totals[0] ?? {
-    totalProducts: 0, activeProducts: 0, availableProducts: 0, unavailableProducts: 0, lowStockProducts: 0, attentionProducts: 0,
-  };
-  const orderTotals = orderFacet.totals[0] ?? { totalOrders: 0, deliveredOrders: 0, deliveredRevenue: 0 };
-  res.json({
-    success: true,
-    data: {
-      inventory: { ...inventoryTotals, alerts: inventoryFacet.alerts, stock: inventoryFacet.stock, stockPage, stockPages: Math.ceil(inventoryTotals.totalProducts / 20) },
-      sales: {
-        ...orderTotals,
-        averageOrderValue: orderTotals.deliveredOrders ? orderTotals.deliveredRevenue / orderTotals.deliveredOrders : 0,
-        history: orderFacet.history,
-      },
-    },
-  });
-});
+    ]);
+    return facets;
+  }
+}

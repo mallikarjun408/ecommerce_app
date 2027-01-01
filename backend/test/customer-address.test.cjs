@@ -4,10 +4,11 @@ const { test } = require('node:test');
 const express = require('express');
 const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { CustomerAddress } = require('../dist/config/schemas');
-const { requireCustomer } = require('../dist/middleware/customer-auth.middleware');
+const { CustomerAddress } = require('../dist/models');
+const { middleware, routers } = require('../dist/container');
+const { requireCustomer } = middleware;
 const { errorHandler } = require('../dist/middleware/error.middleware');
-const customerRoutes = require('../dist/routes/customer.routes').default;
+const customerRoutes = routers.customer;
 
 test('customers can save and retrieve only their own validated address', async () => {
   process.env.FIREBASE_PROJECT_ID = 'customer-address-test';

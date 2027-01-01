@@ -5,11 +5,12 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { Product, Order, CustomerAddress } = require('../dist/config/schemas');
-const { requireCustomer } = require('../dist/middleware/customer-auth.middleware');
-const { createOrder } = require('../dist/controllers/customer-order.controller');
-const customerRoutes = require('../dist/routes/customer.routes').default;
-const { updateOrderStatus } = require('../dist/controllers/admin/order.controller');
+const { Product, Order, CustomerAddress } = require('../dist/models');
+const { controllers, middleware, routers } = require('../dist/container');
+const { requireCustomer } = middleware;
+const { create: createOrder } = controllers.customerOrders;
+const customerRoutes = routers.customer;
+const { updateStatus: updateOrderStatus } = controllers.orders;
 const { errorHandler } = require('../dist/middleware/error.middleware');
 
 const uri = process.env.TEST_MONGO_URI;

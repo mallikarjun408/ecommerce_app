@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { Category, Product, Order } = require('../dist/config/schemas');
+const { Category, Product, Order } = require('../dist/models');
 
 const product = overrides => new Product({
   name: 'Test product', slug: 'test-product', sku: 'TEST', description: 'Test', price: 4,

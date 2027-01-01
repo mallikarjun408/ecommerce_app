@@ -1,66 +1,38 @@
-import { Router, Request, Response, NextFunction } from 'express';
-import {
-  getCategories,
-  getCategoryById,
-  createCategory,
-  updateCategory,
-  deleteCategory,
-} from '../controllers/admin/category.controller';
-import {
-  getProducts,
-  getProductById,
-  createProduct,
-  updateProduct,
-  deleteProduct,
-} from '../controllers/admin/product.controller';
-import {
-  getUsers,
-  getUserById,
-  createUser,
-  updateUser,
-  deleteUser,
-  toggleUserStatus,
-} from '../controllers/admin/user.controller';
-import {
-  getOrders,
-  getOrderById,
-  updateOrderStatus,
-  updatePaymentStatus,
-  getOrderStats,
-} from '../controllers/admin/order.controller';
-import { getDashboard } from '../controllers/admin/dashboard.controller';
+import { Router, type RequestHandler } from 'express';
+import type { CrudController } from '../controllers/crud.controller';
 
-const router = Router();
+type Handlers<Names extends string> = Record<Names, RequestHandler>;
 
-router.get('/dashboard', getDashboard);
+type AdminControllers = {
+  dashboard: Handlers<'get'>;
+  categories: CrudController;
+  products: CrudController;
+  users: CrudController;
+  userStatus: Handlers<'toggle'>;
+  orders: Handlers<'list' | 'get' | 'stats' | 'updateStatus' | 'updatePaymentStatus'>;
+};
 
-// Category Routes
-router.get('/categories', getCategories);
-router.get('/categories/:id', getCategoryById);
-router.post('/categories', createCategory);
-router.put('/categories/:id', updateCategory);
-router.delete('/categories/:id', deleteCategory);
+function addCrudRoutes(router: Router, path: string, controller: CrudController) {
+  router.get(path, controller.list);
+  router.get(`${path}/:id`, controller.get);
+  router.post(path, controller.create);
+  router.put(`${path}/:id`, controller.update);
+  router.delete(`${path}/:id`, controller.remove);
+}
 
-// Product Routes
-router.get('/products', getProducts);
-router.get('/products/:id', getProductById);
-router.post('/products', createProduct);
-router.put('/products/:id', updateProduct);
-router.delete('/products/:id', deleteProduct);
+export function createAdminRouter({ dashboard, categories, products, users, userStatus, orders }: AdminControllers) {
+  const router = Router();
+  router.get('/dashboard', dashboard.get);
 
-// User Routes
-router.get('/users', getUsers);
-router.get('/users/:id', getUserById);
-router.post('/users', createUser);
-router.put('/users/:id', updateUser);
-router.delete('/users/:id', deleteUser);
-router.patch('/users/:id/toggle-status', toggleUserStatus);
+  addCrudRoutes(router, '/categories', categories);
+  addCrudRoutes(router, '/products', products);
+  addCrudRoutes(router, '/users', users);
+  router.patch('/users/:id/toggle-status', userStatus.toggle);
 
-// Order Routes
-router.get('/orders', getOrders);
-router.get('/orders/stats', getOrderStats);
-router.get('/orders/:id', getOrderById);
-router.patch('/orders/:id/status', updateOrderStatus);
-router.patch('/orders/:id/payment-status', updatePaymentStatus);
-
-export default router;
+  router.get('/orders', orders.list);
+  router.get('/orders/stats', orders.stats);
+  router.get('/orders/:id', orders.get);
+  router.patch('/orders/:id/status', orders.updateStatus);
+  router.patch('/orders/:id/payment-status', orders.updatePaymentStatus);
+  return router;
+}

@@ -1,17 +1,8 @@
-import dotenv from 'dotenv';
-import path from 'path';
-
-dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
-dotenv.config();
+import './load-env';
 import cors from 'cors';
-import express, { NextFunction, Request, Response } from 'express';
-import adminRoutes from './routes/admin.routes';
-import catalogRoutes from './routes/catalog.routes';
-import { connectMongo } from './config/mongo';
-import { googleConfig, limitLogin, login, requireAdmin } from './middleware/auth.middleware';
+import express from 'express';
+import { controllers, middleware, routers } from './container';
 import { errorHandler } from './middleware/error.middleware';
-import { requireCustomer } from './middleware/customer-auth.middleware';
-import customerRoutes from './routes/customer.routes';
 
 const app = express();
 
@@ -21,28 +12,21 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-const database = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    await connectMongo();
-    next();
-  } catch {
-    res.status(503).json({ success: false, message: 'Database is unavailable.' });
-  }
-};
+const { database, limitLogin, requireAdmin, requireCustomer } = middleware;
 
-app.get('/api/v1/admin/auth/config', googleConfig);
-app.post('/api/v1/admin/login', database, limitLogin, login);
-app.use('/api/v1/admin', requireAdmin, database, adminRoutes);
-app.use('/api/v1/catalog', database, catalogRoutes);
-app.use('/api/v1/customer', requireCustomer, database, customerRoutes);
+app.get('/api/v1/admin/auth/config', controllers.adminAuth.googleConfig);
+app.post('/api/v1/admin/login', database, limitLogin, controllers.adminAuth.login);
+app.use('/api/v1/admin', requireAdmin, database, routers.admin);
+app.use('/api/v1/catalog', database, routers.catalog);
+app.use('/api/v1/customer', requireCustomer, database, routers.customer);
 
 // Health check
-app.get('/api/v1/health', database, (req, res) => {
+app.get('/api/v1/health', database, (_req, res) => {
   res.json({ success: true, message: 'API is running and the database is connected' });
 });
 
 // 404 handler
-app.use('*', (req, res) => {
+app.use('*', (_req, res) => {
   res.status(404).json({ success: false, message: 'Route not found' });
 });
 

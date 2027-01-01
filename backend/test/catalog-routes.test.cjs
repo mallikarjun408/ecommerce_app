@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { test } = require('node:test');
 const express = require('express');
-const { Category, Product } = require('../dist/config/schemas');
-const { createProduct, updateProduct } = require('../dist/controllers/admin/product.controller');
-const { updateCategory } = require('../dist/controllers/admin/category.controller');
+const { Category, Product } = require('../dist/models');
+const { controllers } = require('../dist/container');
+const { create: createProduct, update: updateProduct } = controllers.products;
+const { update: updateCategory } = controllers.categories;
 const { errorHandler } = require('../dist/middleware/error.middleware');
 
 test('catalog routes enforce category units when creating products and changing categories', async () => {
