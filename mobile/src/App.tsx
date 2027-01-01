@@ -3,31 +3,36 @@ import { ActivityIndicator, Pressable, SafeAreaView, StatusBar, StyleSheet, Text
 import type { CustomerUser } from './auth';
 import { cartCount, setQuantity, type Cart } from './cart';
 import SideMenu from './components/SideMenu';
+import TabBar from './components/TabBar';
 import { useCatalog } from './hooks/useCatalog';
 import { useCustomerSession } from './hooks/useCustomerSession';
+import { useProfile } from './hooks/useProfile';
 import { clearPendingOrder, readPendingOrder } from './pending-order';
 import AccountScreen from './screens/AccountScreen';
 import CartScreen from './screens/CartScreen';
 import CheckoutScreen from './screens/CheckoutScreen';
+import HomeScreen from './screens/HomeScreen';
 import LoginScreen from './screens/LoginScreen';
+import OrdersScreen from './screens/OrdersScreen';
+import ProfileSetupScreen from './screens/ProfileSetupScreen';
 import ShopScreen from './screens/ShopScreen';
 import { colors, formatPrice } from './theme';
 import type { OrderConfirmation, Product } from './types';
 
-type Tab = 'shop' | 'cart' | 'checkout' | 'confirmation' | 'profile' | 'settings';
+type Tab = 'home' | 'shop' | 'cart' | 'checkout' | 'confirmation' | 'orders' | 'profile' | 'settings';
 
 const titles: Record<Tab, string> = {
-  shop: 'EcommerceApp', cart: 'Your cart', checkout: 'Checkout',
-  confirmation: 'Order confirmed', profile: 'Profile', settings: 'Settings',
+  home: 'EcommerceApp', shop: 'Shop', cart: 'Your cart', checkout: 'Checkout',
+  confirmation: 'Order confirmed', orders: 'Order history', profile: 'Profile', settings: 'Settings',
 };
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('shop');
+  const [tab, setTab] = useState<Tab>('home');
   const [cart, setCart] = useState<Cart>({});
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuReturn = useRef<Tab>('shop');
+  const menuReturn = useRef<Tab>('home');
 
   const checkPending = useCallback((uid: string) => {
     try { setPending(!!readPendingOrder(uid)); }
@@ -42,18 +47,19 @@ export default function App() {
       try {
         const hasPending = !!readPendingOrder(next.uid);
         setPending(hasPending);
-        setTab(hasPending ? 'checkout' : 'shop');
+        setTab(hasPending ? 'checkout' : 'home');
       } catch {
         setPending(true);
         setTab('checkout');
       }
     } else {
       setPending(false);
-      setTab('shop');
+      setTab('home');
     }
   }, []);
   const { user, currentUser, loading: authLoading, error: authError, signOut } = useCustomerSession(handleCustomerChange);
   const { products, categories, loading, error, reload } = useCatalog();
+  const { profile, checkingName, needsName, save: saveProfile } = useProfile(user);
 
   const changeQuantity = (product: Product, quantity: number) => setCart(current => setQuantity(current, product, quantity));
   const count = cartCount(cart);
@@ -67,8 +73,9 @@ export default function App() {
     navigate(next);
   };
 
-  if (authLoading) return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.primary} /></SafeAreaView>;
+  if (authLoading || checkingName) return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.primary} /></SafeAreaView>;
   if (!user) return <SafeAreaView style={styles.login}><LoginScreen configurationError={authError} /></SafeAreaView>;
+  if (needsName) return <SafeAreaView style={styles.login}><ProfileSetupScreen onSave={saveProfile} onSignOut={signOut} /></SafeAreaView>;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -89,6 +96,8 @@ export default function App() {
         <View style={[styles.page, tab !== 'shop' && styles.hidden]}>
           <ShopScreen products={products} categories={categories} cart={cart} loading={loading} error={error} onReload={reload} onQuantityChange={changeQuantity} />
         </View>
+        {tab === 'home' && <HomeScreen user={user} name={profile?.name || user.displayName || ''} products={products} cart={cart} onAdd={changeQuantity} onBrowse={() => navigate('shop')} />}
+        {tab === 'orders' && <OrdersScreen user={user} onBrowse={() => navigate('shop')} />}
         {tab === 'cart' && <CartScreen cart={cart} onQuantityChange={changeQuantity} onBrowse={() => navigate('shop')} pending={pending} onCheckout={() => navigate('checkout')} />}
         {tab === 'checkout' && <CheckoutScreen user={user} cart={cart} onBack={() => navigate('cart')} onConfirmed={result => {
           if (currentUser.current?.uid !== user.uid) return;
@@ -105,24 +114,14 @@ export default function App() {
           <Text selectable style={styles.orderNumber}>{confirmation.orderNumber}</Text>
           <Text style={styles.confirmationText}>Total: {formatPrice(confirmation.total)}</Text>
           <Text style={styles.confirmationText}>Save this number for assistance. No payment was collected.</Text>
-          <Pressable accessibilityRole="button" style={styles.continueButton} onPress={() => navigate('shop')}><Text style={styles.continueText}>Continue shopping</Text></Pressable>
+          <Pressable accessibilityRole="button" style={styles.continueButton} onPress={() => navigate('home')}><Text style={styles.continueText}>Track my order</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => navigate('shop')}><Text style={styles.secondaryText}>Continue shopping</Text></Pressable>
         </View>}
-        {(tab === 'profile' || tab === 'settings') && <AccountScreen page={tab} user={user} onBack={() => navigate(menuReturn.current)} />}
+        {(tab === 'profile' || tab === 'settings') && <AccountScreen page={tab} user={user} profile={profile} onSave={saveProfile} onBack={() => navigate(menuReturn.current)} />}
       </View>
 
-      {(tab === 'shop' || tab === 'cart') && !menuOpen && <View style={styles.tabs}>
-        {(['shop', 'cart'] as const).map(key => {
-          const selected = tab === key;
-          const label = key === 'shop' ? 'Shop' : count > 0 ? `Cart (${count})` : 'Cart';
-          return (
-            <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected }} style={styles.tab} onPress={() => navigate(key)}>
-              <View style={[styles.indicator, selected && styles.indicatorSelected]} />
-              <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>}
-      <SideMenu visible={menuOpen} user={user} onClose={() => setMenuOpen(false)} onProfile={() => navigateToAccount('profile')} onSettings={() => navigateToAccount('settings')} onSignOut={() => {
+      {(tab === 'home' || tab === 'shop' || tab === 'cart' || tab === 'orders') && !menuOpen && <TabBar active={tab} cartCount={count} onSelect={navigate} />}
+      <SideMenu visible={menuOpen} user={user} profile={profile} onClose={() => setMenuOpen(false)} onHome={() => navigate('home')} onOrders={() => navigate('orders')} onProfile={() => navigateToAccount('profile')} onSettings={() => navigateToAccount('settings')} onSignOut={() => {
         setMenuOpen(false);
         signOut();
       }} />
@@ -144,16 +143,11 @@ const styles = StyleSheet.create({
   content: { flex: 1, backgroundColor: colors.background },
   page: { flex: 1 },
   hidden: { display: 'none' },
-  tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
-  tab: { flex: 1, height: 56, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  indicator: { width: 28, height: 3, borderRadius: 2 },
-  indicatorSelected: { backgroundColor: colors.primary },
-  tabText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
-  tabTextSelected: { color: colors.primary },
   confirmation: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   confirmationTitle: { fontSize: 22, fontWeight: '700', color: colors.text, textAlign: 'center' },
   confirmationText: { marginTop: 12, color: colors.muted, textAlign: 'center' },
   orderNumber: { color: colors.primary, fontSize: 18, fontWeight: '700', marginTop: 8 },
   continueButton: { backgroundColor: colors.primary, borderRadius: 9, padding: 15, marginTop: 24 },
   continueText: { color: colors.surface, fontWeight: '700' },
+  secondaryText: { color: colors.primary, fontWeight: '600', padding: 14 },
 });

@@ -26,3 +26,21 @@ export type OrderSubmission = {
 };
 
 export type OrderConfirmation = { orderNumber: string; total: number };
+
+export type CustomerProfile = { name: string; photo: string };
+
+export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
+
+export type CustomerOrder = {
+  _id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
+  total: number;
+  createdAt: string;
+  items: { product: string; productName: string; quantity: number; unit: MeasurementUnit; total: number }[];
+};
+
+export type FrequentItem = {
+  productId: string; productName: string; unit: MeasurementUnit; lastQuantity: number; timesOrdered: number;
+};

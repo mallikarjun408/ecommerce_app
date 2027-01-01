@@ -1,5 +1,6 @@
 // The abstractions that services and controllers depend on. Each is kept to what its consumer needs.
 import type { MeasurementUnit } from '../domain/catalog-fields';
+import type { CustomerProfile } from '../domain/customer-profile';
 import type { DateRange } from '../domain/dashboard-query';
 import type { DeliveryAddress } from '../domain/delivery-address';
 import type { OrderStatus } from '../domain/order-status';
@@ -104,6 +105,17 @@ export interface PlacementOrderStore {
 export interface AddressStore {
   find(customerUid: string): Promise<{ address: DeliveryAddress } | null>;
   upsert(customerUid: string, address: DeliveryAddress): Promise<void>;
+}
+
+export interface CustomerOrderHistory {
+  list(customerUid: string, page: PageRequest): Promise<Page>;
+  active(customerUid: string, limit: number): Promise<unknown[]>;
+  frequentItems(customerUid: string, limit: number): Promise<unknown[]>;
+}
+
+export interface ProfileStore {
+  find(customerUid: string): Promise<CustomerProfile | null>;
+  upsert(customerUid: string, profile: CustomerProfile): Promise<void>;
 }
 
 type Totals = Record<string, number>;

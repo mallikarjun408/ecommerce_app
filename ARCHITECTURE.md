@@ -64,15 +64,19 @@ For a hosted build, `VITE_API_BASE_URL` must be the **full admin API prefix**, s
 ## Customer app
 
 [`mobile/`](./mobile/) is a React Native CLI application with a React Native Web/Vite
-preview. The app uses component state and a simple Shop/Cart tab switch, not a
+preview. The app uses component state and a simple Home/Shop/Cart tab switch, not a
 navigation or global-state library. The cart is in memory and is lost on reload.
 
+- **Home:** the screen after sign-in. Shows active orders with their status, frequently
+  ordered items that can be added to the cart again, and a button to browse and shop.
 - **Shop:** loads the public catalog, searches products, filters by category, and
   displays product images, prices per unit, and quantity controls.
 - **Sign-in:** Firebase Google or phone OTP with an international calling-code
   picker in the web preview.
-- **Account:** a side menu offers a read-only sign-in profile, a settings placeholder,
-  and sign-out.
+- **Name and picture:** a mobile-number account without a name is asked for one, with
+  an optional picture, before using the app.
+- **Account:** a side menu offers order history, an editable profile, a settings
+  placeholder, and sign-out.
 - **Cart:** displays quantities and totals; the cart tab counts distinct product lines.
 - **Checkout:** loads the account's saved delivery address, allows changes and
   optional saving, and asks for confirmation before submitting the order. It then
@@ -80,8 +84,9 @@ navigation or global-state library. The cart is in memory and is lost on reload.
 - **Availability:** customer controls respect the product minimum, increment and
   tracked stock available in the catalog response.
 
-[`mobile/src/catalog.ts`](./mobile/src/catalog.ts) loads the catalog, while
-[`api.ts`](./mobile/src/api.ts) handles customer address and order requests.
+[`mobile/src/catalog.ts`](./mobile/src/catalog.ts) loads the catalog,
+[`api.ts`](./mobile/src/api.ts) handles customer address and order requests, and
+[`account.ts`](./mobile/src/account.ts) loads the profile and order history.
 [`checkout.ts`](./mobile/src/checkout.ts) contains checkout validation and submission
 orchestration; the hooks in [`hooks/`](./mobile/src/hooks/) manage customer session,
 catalog, and checkout state. [`cart.ts`](./mobile/src/cart.ts) implements cart quantity rules, and
@@ -127,8 +132,10 @@ Google and Firebase code implements those interfaces.
 To add a simple admin resource, implement the `CrudService` interface and register it
 in `container.ts` and [`admin.routes.ts`](./backend/src/routes/admin.routes.ts).
 
-Mongoose models cover categories, products, users, orders, reviews, wishlists and
-notifications. Product details and order items are embedded where appropriate;
+Mongoose models cover categories, products, users, orders, customer addresses and
+profiles, reviews, wishlists and notifications. A profile picture is stored with the
+profile as a small image that the app has already resized; there is no file storage.
+Product details and order items are embedded where appropriate;
 products reference categories and orders reference users/products. Having a model
 does not imply that a customer-facing feature or endpoint is implemented.
 
@@ -235,6 +242,9 @@ false` and a message, with details for some validation errors.
 | Public | `GET /admin/auth/config` | Google web client ID |
 | Public | `POST /admin/login` | Exchange a Google credential for an admin token |
 | Customer | `POST /customer/orders` | Submit an idempotent order with a Firebase bearer token |
+| Customer | `GET /customer/orders` | The signed-in customer's order history; accepts `page`, `limit` (at most 50) |
+| Customer | `GET /customer/summary` | Their active orders and frequently ordered items |
+| Customer | `GET /customer/profile`, `PUT /customer/profile` | Read or replace their name and optional picture |
 | Customer | `GET /customer/address`, `PUT /customer/address` | Read or replace the signed-in customer's default delivery address |
 | Admin | `GET /admin/dashboard` | Inventory and sales; accepts `startDate`, `endDate`, `stockPage` |
 | Admin | `GET /admin/categories`, `GET /admin/categories/:id`, `POST /admin/categories`, `PUT /admin/categories/:id`, `DELETE /admin/categories/:id` | Category operations |
@@ -336,5 +346,5 @@ dedicated disposable replica set; Firebase identities are mocked in this test.
 The admin Vite build does not type-check; run the separate `typecheck` script.
 
 Major unfinished areas include native authentication and device testing, customer
-order history, payments, image upload storage, and production hardening. Review
+customer order tracking beyond status, payments, image upload storage, and production hardening. Review
 dependency advisories before deployment.

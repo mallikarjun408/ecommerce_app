@@ -126,5 +126,6 @@ OrderSchema.pre('validate', function () {
 
 OrderSchema.index({ user: 1, createdAt: -1 });
 OrderSchema.index({ orderNumber: 1, status: 1 });
+OrderSchema.index({ customerUid: 1, createdAt: -1 });
 
 export const Order = mongoose.model<IOrder>('Order', OrderSchema);

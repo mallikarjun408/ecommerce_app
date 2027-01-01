@@ -1,10 +1,21 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CustomerUser } from '../auth';
+import Avatar from '../components/Avatar';
+import ProfileForm from '../components/ProfileForm';
 import { colors } from '../theme';
+import type { CustomerProfile } from '../types';
 
-type Props = { page: 'profile' | 'settings'; user: CustomerUser; onBack: () => void };
+type Props = {
+  page: 'profile' | 'settings';
+  user: CustomerUser;
+  profile: CustomerProfile | null;
+  onSave: (profile: CustomerProfile) => Promise<void>;
+  onBack: () => void;
+};
 
-export default function AccountScreen({ page, user, onBack }: Props) {
+export default function AccountScreen({ page, user, profile, onSave, onBack }: Props) {
+  const [editing, setEditing] = useState(false);
   if (page === 'settings') {
     return <View style={styles.container}>
       <Text style={styles.title}>Settings</Text>
@@ -15,26 +26,32 @@ export default function AccountScreen({ page, user, onBack }: Props) {
       <Pressable accessibilityRole="button" onPress={onBack}><Text style={styles.back}>Back</Text></Pressable>
     </View>;
   }
+  const name = profile?.name || user.displayName || '';
   const fields = [
-    { label: 'Name', value: user.displayName },
+    { label: 'Name', value: name },
     { label: 'Email', value: user.email },
     { label: 'Phone', value: user.phoneNumber },
   ];
-  return <View style={styles.container}>
+  return <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
     <Text style={styles.title}>Your profile</Text>
-    <Text style={styles.description}>Account details from your sign-in provider.</Text>
     <View style={styles.card}>
-      {fields.map(field => <View key={field.label} style={styles.field}>
-        <Text style={styles.label}>{field.label}</Text>
-        <Text selectable style={styles.value}>{field.value || 'Not provided'}</Text>
-      </View>)}
+      {editing
+        ? <ProfileForm initial={{ name, photo: profile?.photo ?? '' }} submitLabel="Save profile" onSave={async next => { await onSave(next); setEditing(false); }} />
+        : <>
+          <Avatar name={name} photo={profile?.photo} size={72} />
+          {fields.map(field => <View key={field.label} style={styles.field}>
+            <Text style={styles.label}>{field.label}</Text>
+            <Text selectable style={styles.value}>{field.value || 'Not provided'}</Text>
+          </View>)}
+        </>}
     </View>
+    <Pressable accessibilityRole="button" onPress={() => setEditing(!editing)}><Text style={styles.back}>{editing ? 'Cancel' : 'Edit name and picture'}</Text></Pressable>
     <Pressable accessibilityRole="button" onPress={onBack}><Text style={styles.back}>Back</Text></Pressable>
-  </View>;
+  </ScrollView>;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20 },
+  container: { padding: 20 },
   title: { color: colors.text, fontSize: 22, fontWeight: '700' },
   description: { color: colors.muted, lineHeight: 21, marginTop: 7 },
   card: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 18, marginTop: 18 },

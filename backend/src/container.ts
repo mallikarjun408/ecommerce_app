@@ -6,7 +6,9 @@ import { createAdminOrderController } from './controllers/admin-order.controller
 import { createCatalogController } from './controllers/catalog.controller';
 import { createCrudController } from './controllers/crud.controller';
 import { createCustomerAddressController } from './controllers/customer-address.controller';
+import { createCustomerHistoryController } from './controllers/customer-history.controller';
 import { createCustomerOrderController } from './controllers/customer-order.controller';
+import { createCustomerProfileController } from './controllers/customer-profile.controller';
 import { createDashboardController } from './controllers/dashboard.controller';
 import { createUserStatusController } from './controllers/user-status.controller';
 import { verifyFirebaseToken } from './integrations/firebase-identity';
@@ -17,6 +19,8 @@ import { createDatabaseMiddleware } from './middleware/database.middleware';
 import { createLoginLimiter } from './middleware/login-limit.middleware';
 import { MongoCategoryRepository } from './repositories/category.repository';
 import { MongoCustomerAddressRepository } from './repositories/customer-address.repository';
+import { MongoCustomerHistoryRepository } from './repositories/customer-history.repository';
+import { MongoCustomerProfileRepository } from './repositories/customer-profile.repository';
 import { MongoDashboardRepository } from './repositories/dashboard.repository';
 import { MongoLoginAttemptStore } from './repositories/login-attempt.repository';
 import { MongoOrderRepository } from './repositories/order.repository';
@@ -31,6 +35,8 @@ import { AddressService } from './services/address.service';
 import { AdminAuthService } from './services/admin-auth.service';
 import { AdminOrderService } from './services/admin-order.service';
 import { CategoryService } from './services/category.service';
+import { CustomerHistoryService } from './services/customer-history.service';
+import { CustomerProfileService } from './services/customer-profile.service';
 import { DashboardService } from './services/dashboard.service';
 import { InventoryService } from './services/inventory.service';
 import { OrderPlacementService } from './services/order-placement.service';
@@ -55,6 +61,8 @@ export const controllers = {
   catalog: createCatalogController(new MongoPublicCatalog()),
   customerOrders: createCustomerOrderController(new OrderPlacementService(orders, stock, inventory, unitOfWork)),
   addresses: createCustomerAddressController(new AddressService(new MongoCustomerAddressRepository())),
+  customerHistory: createCustomerHistoryController(new CustomerHistoryService(new MongoCustomerHistoryRepository())),
+  customerProfile: createCustomerProfileController(new CustomerProfileService(new MongoCustomerProfileRepository())),
 };
 
 export const middleware = {
@@ -67,5 +75,8 @@ export const middleware = {
 export const routers = {
   admin: createAdminRouter(controllers),
   catalog: createCatalogRouter(controllers.catalog),
-  customer: createCustomerRouter({ orders: controllers.customerOrders, addresses: controllers.addresses }),
+  customer: createCustomerRouter({
+    orders: controllers.customerOrders, addresses: controllers.addresses,
+    history: controllers.customerHistory, profile: controllers.customerProfile,
+  }),
 };

@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const express = require('express');
 const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { CustomerAddress } = require('../dist/models');
+const { CustomerAddress, CustomerProfileModel } = require('../dist/models');
 const { middleware, routers } = require('../dist/container');
 const { requireCustomer } = middleware;
 const { errorHandler } = require('../dist/middleware/error.middleware');
@@ -22,6 +22,11 @@ test('customers can save and retrieve only their own validated address', async (
   const originalUpdate = CustomerAddress.findByIdAndUpdate;
   CustomerAddress.findById = uid => ({ lean: async () => entries.has(uid) ? { address: entries.get(uid) } : null });
   CustomerAddress.findByIdAndUpdate = async (uid, update) => { entries.set(uid, update.$set.address); };
+  const profiles = new Map();
+  const originalProfileFind = CustomerProfileModel.findById;
+  const originalProfileUpdate = CustomerProfileModel.findByIdAndUpdate;
+  CustomerProfileModel.findById = uid => ({ lean: async () => profiles.get(uid) ?? null });
+  CustomerProfileModel.findByIdAndUpdate = async (uid, update) => { profiles.set(uid, update.$set); };
 
   const app = express();
   app.use(express.json());
@@ -52,7 +57,29 @@ test('customers can save and retrieve only their own validated address', async (
     assert.equal((await request('first', replacement)).status, 200);
     assert.deepEqual((await (await request('first')).json()).data, replacement);
     assert.equal(entries.size, 1);
+
+    const profileUrl = base.replace('/address', '/profile');
+    const profile = async (token, body) => {
+      const response = await fetch(profileUrl, {
+        method: body ? 'PUT' : 'GET',
+        headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return { status: response.status, data: (await response.json()).data };
+    };
+    const photo = 'data:image/jpeg;base64,/9j/4AAQ';
+    assert.equal((await profile('first')).data, null);
+    for (const invalid of [{ name: '  ' }, { name: 'x'.repeat(81) }, { name: 'Sam', photo: 'https://example.com/a.jpg' },
+      { name: 'Sam', photo: 'data:image/svg+xml;base64,PHN2Zz4=' }, { name: 'Sam', photo: `data:image/png;base64,${'A'.repeat(70_000)}` }]) {
+      assert.equal((await profile('first', invalid)).status, 400);
+    }
+    assert.equal(profiles.size, 0);
+    assert.deepEqual((await profile('first', { name: ' Sam ', photo })).data, { name: 'Sam', photo });
+    assert.deepEqual((await profile('first')).data, { name: 'Sam', photo });
+    assert.equal((await profile('second')).data, null);
   } finally {
+    CustomerProfileModel.findById = originalProfileFind;
+    CustomerProfileModel.findByIdAndUpdate = originalProfileUpdate;
     CustomerAddress.findById = originalFind;
     CustomerAddress.findByIdAndUpdate = originalUpdate;
     server.close();

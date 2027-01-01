@@ -132,6 +132,20 @@ test('customer orders authenticate, reserve stock atomically, retry safely and r
     assert.deepEqual([retryOne.status, retryTwo.status], [201, 201]);
     assert.deepEqual((await retryOne.json()).data, (await retryTwo.json()).data);
     assert.equal((await Product.findById(product._id)).stock.quantity, 0.25);
+
+    const customerData = async (path, token) => (await (await fetch(`${base}/customer${path}`, { headers: { Authorization: `Bearer ${token}` } })).json());
+    const history = await customerData('/orders', 'google');
+    assert.equal(history.pagination.total, 2);
+    assert.deepEqual(history.data.map(order => order.status), ['pending', 'cancelled']);
+    assert.equal(history.data[0].submissionFingerprint, undefined);
+    assert.equal(history.data[0].items[0].reservedQuantity, undefined);
+    assert.equal((await customerData('/orders?page=abc&limit=-5', 'phone')).data.length, 1);
+    const summary = (await customerData('/summary', 'google')).data;
+    assert.deepEqual(summary.activeOrders.map(order => order.status), ['pending']);
+    // The cancelled order does not count towards frequently ordered items.
+    assert.deepEqual(summary.frequentItems, [{ productId: String(product._id), productName: 'Carrots', unit: 'kg', lastQuantity: 0.25, timesOrdered: 1 }]);
+    assert.deepEqual((await customerData('/summary', 'phone')).data.activeOrders, []);
+    assert.equal((await fetch(`${base}/customer/orders`)).status, 401);
   } finally {
     server.close();
     await once(server, 'close');

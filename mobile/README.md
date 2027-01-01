@@ -49,14 +49,18 @@ request. Select a country calling code and enter a national or international pho
 number; the app sends it to Firebase in international format. Sign-out clears the
 local session.
 
-The customer menu opens from the header and provides sign-out, a read-only profile
-from the signed-in account, and a settings placeholder.
+After sign-in the Home screen shows active orders, frequently ordered items and a button
+to browse and shop. The menu provides order history, an editable profile, a settings
+placeholder and sign-out. A mobile-number account is first asked for a name and an
+optional picture.
 
 Mobile screens render UI while the hooks in `src/hooks/` manage sign-in, session,
-catalog and checkout state. `src/checkout.ts` validates and coordinates order submission;
+catalog, profile and checkout state. `src/checkout.ts` validates and coordinates order submission;
 its storage and network operations are supplied by the checkout hook. `src/catalog.ts`
-loads catalog data, `src/api.ts` handles customer address and order requests, and
-`src/types.ts` contains the shared data types.
+loads catalog data, `src/api.ts` handles customer address and order requests,
+`src/account.ts` loads the profile and order history, and `src/types.ts` contains the
+shared data types. Picking a picture is in `src/photo.web.ts`; native apps do not
+support it yet.
 
 ## Android / iOS (later)
 
